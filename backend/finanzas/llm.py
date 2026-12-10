@@ -9,10 +9,10 @@ Proveedores (todos con nivel gratuito):
   gemini      GEMINI_API_KEY        Google AI Studio
   groq        GROQ_API_KEY          Groq
   cerebras    CEREBRAS_API_KEY      Cerebras
-  github      GITHUB_TOKEN          GitHub Models (gratis dentro de Actions, sin registrarse)
   mistral     MISTRAL_API_KEY       Mistral (plan Experiment)
   openrouter  OPENROUTER_API_KEY    modelos ":free"
   huggingface HF_TOKEN              Hugging Face Inference Providers
+  pollinations (sin clave)          Pollinations, acceso anónimo: último recurso
 Orden configurable con LLM_ORDER="gemini,groq,...".
 """
 from __future__ import annotations
@@ -39,17 +39,22 @@ class Provider:
     extra_headers: dict = field(default_factory=dict)
     models_url: str | None = None
     free_only: bool = False
+    keyless: bool = False  # funciona sin clave (con límites más bajos)
 
     @property
     def key(self) -> str | None:
         v = os.environ.get(self.key_env)
         return v.strip() if v and v.strip() else None
 
+    @property
+    def usable(self) -> bool:
+        return bool(self.key) or self.keyless
+
 
 PROVIDERS: dict[str, Provider] = {
     "gemini": Provider(
         "gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY",
-        ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+        ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"],
         prefer=["flash"],
     ),
     "groq": Provider(
@@ -61,13 +66,6 @@ PROVIDERS: dict[str, Provider] = {
         "cerebras", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY",
         ["gpt-oss-120b", "llama-3.3-70b", "qwen-3-235b-a22b-instruct-2507", "llama3.1-8b"],
         prefer=["gpt-oss", "70b", "qwen", "llama"],
-    ),
-    "github": Provider(
-        "github", "https://models.github.ai/inference", "GITHUB_TOKEN",
-        ["openai/gpt-4.1-mini", "openai/gpt-4.1", "openai/gpt-4o-mini", "meta/Llama-3.3-70B-Instruct"],
-        prefer=["gpt-4.1-mini", "gpt-4o-mini", "gpt", "llama"],
-        extra_headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
-        models_url="https://models.github.ai/catalog/models",
     ),
     "mistral": Provider(
         "mistral", "https://api.mistral.ai/v1", "MISTRAL_API_KEY",
@@ -86,9 +84,16 @@ PROVIDERS: dict[str, Provider] = {
         ["meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen2.5-72B-Instruct", "openai/gpt-oss-120b"],
         prefer=["70b", "72b", "gpt-oss"],
     ),
+    "pollinations": Provider(
+        "pollinations", "https://text.pollinations.ai/openai", "POLLINATIONS_API_KEY",
+        ["openai", "openai-fast"],
+        prefer=["openai"],
+        models_url="https://text.pollinations.ai/models",
+        keyless=True,
+    ),
 }
 
-DEFAULT_ORDER = ["gemini", "groq", "cerebras", "github", "mistral", "openrouter", "huggingface"]
+DEFAULT_ORDER = ["gemini", "groq", "cerebras", "mistral", "openrouter", "huggingface", "pollinations"]
 
 
 class LLMUnavailable(Exception):
@@ -106,20 +111,23 @@ class LLMChain:
         self.dead_models: set[tuple[str, str]] = set()
         self.dynamic_tried: set[str] = set()
         self.good_model: dict[str, str] = {}
+        self._last_call: dict[str, float] = {}
         self.stats: dict[str, dict] = {}
         self.calls = 0
         self.max_calls = int(os.environ.get("LLM_MAX_CALLS", "40"))
 
     # ---------------------------------------------------------------- utilidades
     def available(self) -> list[str]:
-        return [p for p in self.order if PROVIDERS[p].key and p not in self.exhausted]
+        return [p for p in self.order if PROVIDERS[p].usable and p not in self.exhausted]
 
     def _stat(self, prov: str, key: str):
         s = self.stats.setdefault(prov, {"ok": 0, "fail": 0, "rate_limited": 0, "model": None})
         s[key] = s.get(key, 0) + 1
 
     def _headers(self, p: Provider) -> dict:
-        h = {"Authorization": f"Bearer {p.key}", "Content-Type": "application/json"}
+        h = {"Content-Type": "application/json"}
+        if p.key:
+            h["Authorization"] = f"Bearer {p.key}"
         h.update(p.extra_headers)
         return h
 
@@ -132,7 +140,7 @@ class LLMChain:
             items = js.get("data", js) if isinstance(js, dict) else js
             ids = []
             for it in items:
-                mid = it.get("id") if isinstance(it, dict) else str(it)
+                mid = (it.get("id") or it.get("name")) if isinstance(it, dict) else str(it)
                 if not mid:
                     continue
                 mid = mid.replace("models/", "")
@@ -158,6 +166,11 @@ class LLMChain:
         return [m for m in first + p.models if (p.name, m) not in self.dead_models]
 
     def _post(self, p: Provider, model: str, messages, temperature, max_tokens):
+        if p.keyless and not p.key:  # acceso anónimo: ir despacio para no ser bloqueado
+            wait = 4 - (time.time() - self._last_call.get(p.name, 0))
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call[p.name] = time.time()
         body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
         return requests.post(f"{p.base_url}/chat/completions", headers=self._headers(p), json=body, timeout=self.timeout)
 

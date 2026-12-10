@@ -21,14 +21,19 @@ OFFICIAL = ["sec.gov", "businesswire", "business wire", "prnewswire", "pr newswi
             "globe newswire", "cnmv", "investor relations", "nota de prensa", "boe.es", "whitehouse.gov",
             "federal register", "commerce.gov", "federalreserve.gov"]
 TIER1 = ["reuters", "bloomberg", "wall street journal", "wsj", "financial times", "ft.com", "associated press",
-         "ap news", "cnbc", "barron", "economist", "expansión", "expansion", "cinco días", "cincodias",
-         "el economista", "eleconomista", "europa press", "efe", "marketwatch", "new york times", "nytimes",
-         "washington post", "nikkei", "handelsblatt", "les echos", "el país", "the information", "axios", "politico"]
-TIER2 = ["yahoo", "benzinga", "investing.com", "business insider", "fortune", "forbes", "the verge", "techcrunch",
-         "seeking alpha", "zacks", "investopedia", "tipranks", "morningstar", "fox business", "cnn", "bbc",
-         "guardian", "tom's hardware", "digitimes", "electrek", "el confidencial", "la información", "bolsamania"]
-RUMOR_WORDS = ["reportedly", "sources say", "people familiar", "rumor", "rumour", "could", "may ", "considering",
-               "weighs", "según fuentes", "podría", "rumor", "estudia", "baraja", "unconfirmed", "speculation"]
+         "ap news", "apnews", "cnbc", "barron", "economist", "expansión", "expansion", "cinco días", "cincodias",
+         "el economista", "eleconomista", "europa press", "agencia efe", "efe.com", "marketwatch", "new york times", "nytimes",
+         "washington post", "nikkei", "handelsblatt", "les echos", "el país", "elpais", "the information", "axios",
+         "politico", "rtve", "el mundo", "abc.es", "abc", "la vanguardia", "cadena ser", "bbc", "the guardian",
+         "al jazeera", "bloomberg línea", "investor's business daily", "the verge", "techcrunch", "semafor"]
+TIER2 = ["yahoo", "benzinga", "investing.com", "business insider", "fortune", "forbes", "nasdaq",
+         "seeking alpha", "zacks", "investopedia", "tipranks", "morningstar", "fox business", "cnn", "thestreet",
+         "motley fool", "fool.com", "kiplinger", "tom's hardware", "digitimes", "electrek", "el confidencial",
+         "la información", "bolsamania", "el español", "elespanol", "finect", "infobae", "20minutos", "el periódico",
+         "el boletín", "eleconomista.es", "estrategias de inversión", "capital.es", "time", "wired", "ars technica"]
+RUMOR_WORDS = ["reportedly", "sources say", "sources said", "people familiar", "rumor", "rumour", "according to sources",
+               "según fuentes", "fuentes consultadas", "rumores", "unconfirmed", "speculation", "sin confirmar",
+               "anonymous source", "insiders say", "leaked"]
 
 CATEGORIES = ["resultados", "analistas", "regulacion", "figura_publica", "cadena_suministro", "competencia",
               "macro", "producto", "tecnico", "operaciones_corporativas", "legal", "otro"]
@@ -227,9 +232,12 @@ def verification(c: dict) -> str:
     if "oficial" in tiers:
         return "oficial"
     n_alta = tiers.count("alta")
-    if n_alta >= 2 or (n_alta >= 1 and len(tiers) >= 3):
-        return "confirmado"
-    if rumor or set(tiers) <= {"red_social", "baja"}:
+    n_media = tiers.count("media")
+    if n_alta >= 2 or (n_alta >= 1 and n_media >= 1) or (n_alta + n_media >= 3) or (len(tiers) >= 5 and n_alta + n_media >= 1):
+        return "rumor" if rumor and n_alta == 0 else "confirmado"
+    if rumor:
+        return "rumor"
+    if set(tiers) <= {"red_social", "baja"} and len(tiers) <= 2:
         return "rumor"
     return "una_fuente"
 
@@ -237,7 +245,7 @@ def verification(c: dict) -> str:
 VERIF_TXT = {
     "oficial": "Fuente oficial (regulador o comunicado de la empresa).",
     "confirmado": "Confirmado por varios medios fiables.",
-    "una_fuente": "Solo una fuente: pendiente de confirmación.",
+    "una_fuente": "Pocas fuentes o poco contrastadas: pendiente de confirmación.",
     "rumor": "Rumor o información sin confirmar: comprueba las fuentes antes de decidir.",
 }
 
