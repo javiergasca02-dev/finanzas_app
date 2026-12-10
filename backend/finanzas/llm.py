@@ -112,6 +112,7 @@ class LLMChain:
         self.dynamic_tried: set[str] = set()
         self.good_model: dict[str, str] = {}
         self._last_call: dict[str, float] = {}
+        self._retries: dict[str, int] = {}
         self.stats: dict[str, dict] = {}
         self.calls = 0
         self.max_calls = int(os.environ.get("LLM_MAX_CALLS", "40"))
@@ -219,8 +220,16 @@ class LLMChain:
                     return strip_think(text), f"{name}/{model}"
                 body = r.text[:300].lower()
                 if r.status_code == 429 or "quota" in body or "rate limit" in body or "rate_limit" in body:
-                    log.info("%s limitado (429), paso al siguiente proveedor", name)
                     self._stat(name, "rate_limited")
+                    others = [x for x in self.available() if x != name]
+                    retries = self._retries.get(name, 0)
+                    if not others and retries < 3:  # es la última IA: esperar y reintentar
+                        self._retries[name] = retries + 1
+                        log.info("%s limitado; es la última disponible, espero y reintento", name)
+                        time.sleep(20)
+                        i -= 1
+                        continue
+                    log.info("%s limitado (429), paso al siguiente proveedor", name)
                     self.exhausted.add(name)
                     break
                 if r.status_code in (401, 403) and "model" not in body:
@@ -254,7 +263,8 @@ class LLMChain:
             except ValueError as e:
                 last_err = e
                 prov = who.split("/")[0]
-                self.exhausted.add(prov)  # que conteste otra IA
+                if [x for x in self.available() if x != prov]:
+                    self.exhausted.add(prov)  # que conteste otra IA
         raise LLMUnavailable(f"Respuesta no JSON: {last_err}")
 
 
