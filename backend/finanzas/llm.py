@@ -168,7 +168,9 @@ class LLMChain:
 
     def _post(self, p: Provider, model: str, messages, temperature, max_tokens):
         if p.keyless and not p.key:  # acceso anónimo: ir despacio para no ser bloqueado
-            wait = 4 - (time.time() - self._last_call.get(p.name, 0))
+            wait = 46 - (time.time() - self._last_call.get(p.name, 0))  # límite anónimo: 1 respuesta cada 45 s
+            if not self._last_call.get(p.name):
+                wait = 0
             if wait > 0:
                 time.sleep(wait)
             self._last_call[p.name] = time.time()
@@ -180,6 +182,12 @@ class LLMChain:
         """Devuelve (texto, "proveedor/modelo"). Lanza LLMUnavailable si todas fallan."""
         if self.calls >= self.max_calls:
             raise LLMUnavailable("Límite de llamadas por ejecución alcanzado")
+        avail = self.available()
+        if avail and all(PROVIDERS[a].keyless and not PROVIDERS[a].key for a in avail):
+            # solo queda la IA anónima (1 respuesta cada 45 s): limitar para no alargar la ejecución
+            self._anon_calls = getattr(self, "_anon_calls", 0) + 1
+            if self._anon_calls > int(os.environ.get("LLM_MAX_ANON_CALLS", "8")):
+                raise LLMUnavailable("Límite de la IA anónima alcanzado en esta ejecución")
         self.calls += 1
         for name in self.available():
             p = PROVIDERS[name]
@@ -219,14 +227,14 @@ class LLMChain:
                     self.stats[name]["model"] = model
                     return strip_think(text), f"{name}/{model}"
                 body = r.text[:300].lower()
-                if r.status_code == 429 or "quota" in body or "rate limit" in body or "rate_limit" in body:
+                if r.status_code == 429 or "quota" in body or "rate limit" in body or "rate_limit" in body or "free_limit" in body:
                     self._stat(name, "rate_limited")
                     others = [x for x in self.available() if x != name]
                     retries = self._retries.get(name, 0)
                     if not others and retries < 3:  # es la última IA: esperar y reintentar
                         self._retries[name] = retries + 1
                         log.info("%s limitado; es la última disponible, espero y reintento", name)
-                        time.sleep(20)
+                        time.sleep(46 if p.keyless and not p.key else 20)
                         i -= 1
                         continue
                     log.info("%s limitado (429), paso al siguiente proveedor", name)

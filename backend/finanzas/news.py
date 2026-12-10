@@ -25,12 +25,14 @@ TIER1 = ["reuters", "bloomberg", "wall street journal", "wsj", "financial times"
          "el economista", "eleconomista", "europa press", "agencia efe", "efe.com", "marketwatch", "new york times", "nytimes",
          "washington post", "nikkei", "handelsblatt", "les echos", "el país", "elpais", "the information", "axios",
          "politico", "rtve", "el mundo", "abc.es", "abc", "la vanguardia", "cadena ser", "bbc", "the guardian",
-         "al jazeera", "bloomberg línea", "investor's business daily", "the verge", "techcrunch", "semafor"]
+         "al jazeera", "bloomberg línea", "investor's business daily", "the verge", "techcrunch", "semafor", "npr",
+         "the times", "dw.com", "deutsche welle", "le monde", "der spiegel", "the hill", "cbs news", "nbc news", "abc news"]
 TIER2 = ["yahoo", "benzinga", "investing.com", "business insider", "fortune", "forbes", "nasdaq",
          "seeking alpha", "zacks", "investopedia", "tipranks", "morningstar", "fox business", "cnn", "thestreet",
          "motley fool", "fool.com", "kiplinger", "tom's hardware", "digitimes", "electrek", "el confidencial",
          "la información", "bolsamania", "el español", "elespanol", "finect", "infobae", "20minutos", "el periódico",
-         "el boletín", "eleconomista.es", "estrategias de inversión", "capital.es", "time", "wired", "ars technica"]
+         "el boletín", "eleconomista.es", "estrategias de inversión", "capital.es", "time", "wired", "ars technica",
+         "gizmodo", "24/7 wall st", "decrypt", "coindesk", "the motley fool", "investorplace", "proactive", "quartz"]
 RUMOR_WORDS = ["reportedly", "sources say", "sources said", "people familiar", "rumor", "rumour", "according to sources",
                "según fuentes", "fuentes consultadas", "rumores", "unconfirmed", "speculation", "sin confirmar",
                "anonymous source", "insiders say", "leaked"]
@@ -246,11 +248,10 @@ def verification(c: dict) -> str:
         return "oficial"
     n_alta = tiers.count("alta")
     n_media = tiers.count("media")
-    if n_alta >= 2 or (n_alta >= 1 and n_media >= 1) or (n_alta + n_media >= 3) or (len(tiers) >= 5 and n_alta + n_media >= 1):
+    if (n_alta >= 2 or (n_alta >= 1 and (n_media >= 1 or len(tiers) >= 3)) or n_alta + n_media >= 3
+            or (len(tiers) >= 5 and n_alta + n_media >= 1)):
         return "rumor" if rumor and n_alta == 0 else "confirmado"
-    if rumor:
-        return "rumor"
-    if set(tiers) <= {"red_social", "baja"} and len(tiers) <= 2:
+    if rumor or set(tiers) == {"red_social"}:
         return "rumor"
     return "una_fuente"
 
