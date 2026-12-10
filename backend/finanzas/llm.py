@@ -1,0 +1,267 @@
+"""Cadena de IAs gratuitas con relevo automático.
+
+Todas se llaman con la API compatible con OpenAI (/chat/completions). Si un
+proveedor devuelve límite (429), error de servidor o no tiene clave, se pasa al
+siguiente. Si un modelo ya no existe, se prueba el siguiente modelo del mismo
+proveedor y, si se acaban, se consulta su lista de modelos para elegir otro.
+
+Proveedores (todos con nivel gratuito):
+  gemini      GEMINI_API_KEY        Google AI Studio
+  groq        GROQ_API_KEY          Groq
+  cerebras    CEREBRAS_API_KEY      Cerebras
+  github      GITHUB_TOKEN          GitHub Models (gratis dentro de Actions, sin registrarse)
+  mistral     MISTRAL_API_KEY       Mistral (plan Experiment)
+  openrouter  OPENROUTER_API_KEY    modelos ":free"
+  huggingface HF_TOKEN              Hugging Face Inference Providers
+Orden configurable con LLM_ORDER="gemini,groq,...".
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import time
+from dataclasses import dataclass, field
+
+import requests
+
+log = logging.getLogger("llm")
+
+
+@dataclass
+class Provider:
+    name: str
+    base_url: str
+    key_env: str
+    models: list[str]
+    prefer: list[str] = field(default_factory=list)  # palabras para elegir modelo dinámico
+    extra_headers: dict = field(default_factory=dict)
+    models_url: str | None = None
+    free_only: bool = False
+
+    @property
+    def key(self) -> str | None:
+        v = os.environ.get(self.key_env)
+        return v.strip() if v and v.strip() else None
+
+
+PROVIDERS: dict[str, Provider] = {
+    "gemini": Provider(
+        "gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY",
+        ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+        prefer=["flash"],
+    ),
+    "groq": Provider(
+        "groq", "https://api.groq.com/openai/v1", "GROQ_API_KEY",
+        ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"],
+        prefer=["gpt-oss-120b", "70b", "llama"],
+    ),
+    "cerebras": Provider(
+        "cerebras", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY",
+        ["gpt-oss-120b", "llama-3.3-70b", "qwen-3-235b-a22b-instruct-2507", "llama3.1-8b"],
+        prefer=["gpt-oss", "70b", "qwen", "llama"],
+    ),
+    "github": Provider(
+        "github", "https://models.github.ai/inference", "GITHUB_TOKEN",
+        ["openai/gpt-4.1-mini", "openai/gpt-4.1", "openai/gpt-4o-mini", "meta/Llama-3.3-70B-Instruct"],
+        prefer=["gpt-4.1-mini", "gpt-4o-mini", "gpt", "llama"],
+        extra_headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"},
+        models_url="https://models.github.ai/catalog/models",
+    ),
+    "mistral": Provider(
+        "mistral", "https://api.mistral.ai/v1", "MISTRAL_API_KEY",
+        ["mistral-small-latest", "open-mistral-nemo", "ministral-8b-latest"],
+        prefer=["small", "nemo", "ministral"],
+    ),
+    "openrouter": Provider(
+        "openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY",
+        ["meta-llama/llama-3.3-70b-instruct:free", "deepseek/deepseek-chat-v3-0324:free", "google/gemma-3-27b-it:free"],
+        prefer=["llama-3.3-70b", "deepseek", "gemma", "qwen", "mistral"],
+        extra_headers={"HTTP-Referer": "https://github.com/finanzas_app", "X-Title": "finanzas_app"},
+        free_only=True,
+    ),
+    "huggingface": Provider(
+        "huggingface", "https://router.huggingface.co/v1", "HF_TOKEN",
+        ["meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen2.5-72B-Instruct", "openai/gpt-oss-120b"],
+        prefer=["70b", "72b", "gpt-oss"],
+    ),
+}
+
+DEFAULT_ORDER = ["gemini", "groq", "cerebras", "github", "mistral", "openrouter", "huggingface"]
+
+
+class LLMUnavailable(Exception):
+    pass
+
+
+class LLMChain:
+    def __init__(self, order: list[str] | None = None, timeout: int = 90):
+        env_order = os.environ.get("LLM_ORDER")
+        if env_order:
+            order = [x.strip() for x in env_order.split(",") if x.strip()]
+        self.order = [p for p in (order or DEFAULT_ORDER) if p in PROVIDERS]
+        self.timeout = timeout
+        self.exhausted: set[str] = set()
+        self.dead_models: set[tuple[str, str]] = set()
+        self.dynamic_tried: set[str] = set()
+        self.good_model: dict[str, str] = {}
+        self.stats: dict[str, dict] = {}
+        self.calls = 0
+        self.max_calls = int(os.environ.get("LLM_MAX_CALLS", "40"))
+
+    # ---------------------------------------------------------------- utilidades
+    def available(self) -> list[str]:
+        return [p for p in self.order if PROVIDERS[p].key and p not in self.exhausted]
+
+    def _stat(self, prov: str, key: str):
+        s = self.stats.setdefault(prov, {"ok": 0, "fail": 0, "rate_limited": 0, "model": None})
+        s[key] = s.get(key, 0) + 1
+
+    def _headers(self, p: Provider) -> dict:
+        h = {"Authorization": f"Bearer {p.key}", "Content-Type": "application/json"}
+        h.update(p.extra_headers)
+        return h
+
+    def _list_models(self, p: Provider) -> list[str]:
+        url = p.models_url or f"{p.base_url}/models"
+        try:
+            r = requests.get(url, headers=self._headers(p), timeout=30)
+            r.raise_for_status()
+            js = r.json()
+            items = js.get("data", js) if isinstance(js, dict) else js
+            ids = []
+            for it in items:
+                mid = it.get("id") if isinstance(it, dict) else str(it)
+                if not mid:
+                    continue
+                mid = mid.replace("models/", "")
+                if p.free_only:
+                    pr = (it.get("pricing") or {}) if isinstance(it, dict) else {}
+                    if not (mid.endswith(":free") or str(pr.get("prompt", "1")) in ("0", "0.0")):
+                        continue
+                low = mid.lower()
+                if any(b in low for b in ("embed", "tts", "whisper", "image", "vision", "audio", "guard", "live", "transcribe", "moderation")):
+                    continue
+                ids.append(mid)
+            ranked = []
+            for pref in p.prefer:
+                ranked += [m for m in ids if pref.lower() in m.lower() and m not in ranked]
+            ranked += [m for m in ids if m not in ranked]
+            return ranked[:8]
+        except Exception as e:  # noqa: BLE001
+            log.warning("No se pudo listar modelos de %s: %s", p.name, e)
+            return []
+
+    def _candidates(self, p: Provider) -> list[str]:
+        first = [self.good_model[p.name]] if p.name in self.good_model else []
+        return [m for m in first + p.models if (p.name, m) not in self.dead_models]
+
+    def _post(self, p: Provider, model: str, messages, temperature, max_tokens):
+        body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
+        return requests.post(f"{p.base_url}/chat/completions", headers=self._headers(p), json=body, timeout=self.timeout)
+
+    # ---------------------------------------------------------------- llamada
+    def chat(self, messages: list[dict], temperature: float = 0.2, max_tokens: int = 2500) -> tuple[str, str]:
+        """Devuelve (texto, "proveedor/modelo"). Lanza LLMUnavailable si todas fallan."""
+        if self.calls >= self.max_calls:
+            raise LLMUnavailable("Límite de llamadas por ejecución alcanzado")
+        self.calls += 1
+        for name in self.available():
+            p = PROVIDERS[name]
+            tried_dynamic = False
+            models = self._candidates(p)
+            i = 0
+            while i < len(models) or not tried_dynamic:
+                if i >= len(models):
+                    tried_dynamic = True
+                    if name in self.dynamic_tried:
+                        break
+                    self.dynamic_tried.add(name)
+                    models += [m for m in self._list_models(p) if m not in models and (name, m) not in self.dead_models]
+                    if i >= len(models):
+                        break
+                model = models[i]
+                i += 1
+                try:
+                    r = self._post(p, model, messages, temperature, max_tokens)
+                except requests.RequestException as e:
+                    log.warning("%s/%s error de red: %s", name, model, e)
+                    self._stat(name, "fail")
+                    self.exhausted.add(name)
+                    break
+                if r.status_code == 200:
+                    try:
+                        js = r.json()
+                        msg = js["choices"][0]["message"]
+                        text = msg.get("content") or msg.get("reasoning_content") or ""
+                    except Exception:  # noqa: BLE001
+                        text = ""
+                    if not text.strip():
+                        self.dead_models.add((name, model))
+                        continue
+                    self.good_model[name] = model
+                    self._stat(name, "ok")
+                    self.stats[name]["model"] = model
+                    return strip_think(text), f"{name}/{model}"
+                body = r.text[:300].lower()
+                if r.status_code == 429 or "quota" in body or "rate limit" in body or "rate_limit" in body:
+                    log.info("%s limitado (429), paso al siguiente proveedor", name)
+                    self._stat(name, "rate_limited")
+                    self.exhausted.add(name)
+                    break
+                if r.status_code in (401, 403) and "model" not in body:
+                    log.warning("%s rechaza la clave (%s)", name, r.status_code)
+                    self._stat(name, "fail")
+                    self.exhausted.add(name)
+                    break
+                if r.status_code >= 500:
+                    log.info("%s/%s error %s; pruebo otro modelo", name, model, r.status_code)
+                    self._stat(name, "fail")
+                    time.sleep(1)
+                    continue
+                # 400/404/otros: el modelo no vale
+                log.info("%s/%s no disponible (%s): %s", name, model, r.status_code, r.text[:160])
+                self.dead_models.add((name, model))
+            else:
+                continue
+        raise LLMUnavailable("Ninguna IA gratuita disponible ahora mismo")
+
+    def chat_json(self, system: str, user: str, max_tokens: int = 3000):
+        """Pide JSON y lo parsea. Si la respuesta no es JSON válido, reintenta con otra IA."""
+        msgs = [
+            {"role": "system", "content": system + "\nResponde ÚNICAMENTE con JSON válido, sin texto adicional ni ```."},
+            {"role": "user", "content": user},
+        ]
+        last_err = None
+        for _ in range(3):
+            text, who = self.chat(msgs, max_tokens=max_tokens)
+            try:
+                return extract_json(text), who
+            except ValueError as e:
+                last_err = e
+                prov = who.split("/")[0]
+                self.exhausted.add(prov)  # que conteste otra IA
+        raise LLMUnavailable(f"Respuesta no JSON: {last_err}")
+
+
+def strip_think(text: str) -> str:
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+
+def extract_json(text: str):
+    text = strip_think(text)
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    for open_c, close_c in (("{", "}"), ("[", "]")):
+        start = text.find(open_c)
+        end = text.rfind(close_c)
+        if start != -1 and end > start:
+            try:
+                return json.loads(text[start : end + 1])
+            except json.JSONDecodeError:
+                continue
+    raise ValueError("No se encontró JSON en la respuesta")

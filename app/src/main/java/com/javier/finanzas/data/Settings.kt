@@ -1,0 +1,97 @@
+package com.javier.finanzas.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Ajustes de la app (SharedPreferences con un StateFlow para que la UI reaccione). */
+data class AppSettings(
+    val ghOwner: String = "javiergasca02-dev",
+    val ghRepo: String = "finanzas_app",
+    val ghToken: String = "",
+    val passphrase: String = "",
+    val defaultThresholdPct: Double = 10.0,
+    val sharpMovePct: Double = 3.0,
+    val maxLossAlertPct: Double = 0.0,
+    val refreshMinutes: Int = 15,
+    val activeSession: Boolean = false,
+    val activeSessionMinutes: Int = 2,
+    val notifyNews: Boolean = true,
+    val notifyMoves: Boolean = true,
+    val notifyTechnical: Boolean = true,
+    val notifyMorning: Boolean = true,
+    val biometricLock: Boolean = false,
+    val disclaimerAccepted: Boolean = false,
+) {
+    val backendConfigured: Boolean get() = ghOwner.isNotBlank() && ghRepo.isNotBlank() && passphrase.isNotBlank()
+    val canWriteGithub: Boolean get() = backendConfigured && ghToken.isNotBlank()
+}
+
+class SettingsStore(ctx: Context) {
+    private val prefs: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(read())
+    val state: StateFlow<AppSettings> = _state.asStateFlow()
+    val current: AppSettings get() = _state.value
+
+    private fun read() = AppSettings(
+        ghOwner = prefs.getString("ghOwner", null) ?: AppSettings().ghOwner,
+        ghRepo = prefs.getString("ghRepo", null) ?: AppSettings().ghRepo,
+        ghToken = prefs.getString("ghToken", "") ?: "",
+        passphrase = prefs.getString("passphrase", "") ?: "",
+        defaultThresholdPct = prefs.getFloat("defaultThresholdPct", 10f).toDouble(),
+        sharpMovePct = prefs.getFloat("sharpMovePct", 3f).toDouble(),
+        maxLossAlertPct = prefs.getFloat("maxLossAlertPct", 0f).toDouble(),
+        refreshMinutes = prefs.getInt("refreshMinutes", 15),
+        activeSession = prefs.getBoolean("activeSession", false),
+        activeSessionMinutes = prefs.getInt("activeSessionMinutes", 2),
+        notifyNews = prefs.getBoolean("notifyNews", true),
+        notifyMoves = prefs.getBoolean("notifyMoves", true),
+        notifyTechnical = prefs.getBoolean("notifyTechnical", true),
+        notifyMorning = prefs.getBoolean("notifyMorning", true),
+        biometricLock = prefs.getBoolean("biometricLock", false),
+        disclaimerAccepted = prefs.getBoolean("disclaimerAccepted", false),
+    )
+
+    fun update(f: (AppSettings) -> AppSettings) {
+        val s = f(_state.value)
+        prefs.edit()
+            .putString("ghOwner", s.ghOwner.trim())
+            .putString("ghRepo", s.ghRepo.trim())
+            .putString("ghToken", s.ghToken.trim())
+            .putString("passphrase", s.passphrase)
+            .putFloat("defaultThresholdPct", s.defaultThresholdPct.toFloat())
+            .putFloat("sharpMovePct", s.sharpMovePct.toFloat())
+            .putFloat("maxLossAlertPct", s.maxLossAlertPct.toFloat())
+            .putInt("refreshMinutes", s.refreshMinutes)
+            .putBoolean("activeSession", s.activeSession)
+            .putInt("activeSessionMinutes", s.activeSessionMinutes)
+            .putBoolean("notifyNews", s.notifyNews)
+            .putBoolean("notifyMoves", s.notifyMoves)
+            .putBoolean("notifyTechnical", s.notifyTechnical)
+            .putBoolean("notifyMorning", s.notifyMorning)
+            .putBoolean("biometricLock", s.biometricLock)
+            .putBoolean("disclaimerAccepted", s.disclaimerAccepted)
+            .apply()
+        _state.value = s
+    }
+
+    // Registro de notificaciones ya enviadas (para no repetir)
+    fun wasNotified(id: String): Boolean = prefs.getStringSet("notified", emptySet())!!.contains(id)
+    fun markNotified(id: String) {
+        val set = prefs.getStringSet("notified", emptySet())!!.toMutableSet()
+        set.add(id)
+        // limitar tamaño
+        val trimmed = if (set.size > 600) set.toList().takeLast(400).toSet() else set
+        prefs.edit().putStringSet("notified", trimmed).apply()
+    }
+
+    var lastBackendSync: Long
+        get() = prefs.getLong("lastBackendSync", 0)
+        set(v) = prefs.edit().putLong("lastBackendSync", v).apply()
+
+    var configHash: String
+        get() = prefs.getString("configHash", "") ?: ""
+        set(v) = prefs.edit().putString("configHash", v).apply()
+}
