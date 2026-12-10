@@ -55,15 +55,28 @@ def _tokens(title: str) -> set[str]:
     return {w for w in words if w not in stop and len(w) > 2}
 
 
+def _match(text: str, terms: list[str]) -> bool:
+    for t in terms:
+        if len(t) <= 4:  # términos cortos (abc, efe, bbc, cnn...): palabra completa
+            if re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", text):
+                return True
+        elif t in text:
+            return True
+    return False
+
+
 def source_tier(name: str, url: str = "") -> str:
-    s = f"{name} {url}".lower()
-    if any(o in s for o in OFFICIAL):
+    host = urllib.parse.urlparse(url).netloc.lower() if url else ""
+    if "news.google" in host or "yahoo.com" in host and name.lower() != "yahoo finance":
+        host = ""  # el enlace es de un agregador: solo cuenta el nombre del medio
+    s = f"{name.lower()} {host}"
+    if _match(s, OFFICIAL):
         return "oficial"
-    if any(t in s for t in TIER1):
+    if _match(s, TIER1):
         return "alta"
-    if any(t in s for t in TIER2):
+    if _match(s, TIER2):
         return "media"
-    if any(t in s for t in ("twitter", "x.com", "reddit", "stocktwits", "truth social", "telegram", "tiktok")):
+    if _match(s, ["twitter", "x.com", "reddit", "stocktwits", "truth social", "telegram", "tiktok"]):
         return "red_social"
     return "baja"
 
