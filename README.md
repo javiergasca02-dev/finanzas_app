@@ -107,7 +107,5 @@ keystore/               Clave de firma de depuración compartida (para que las v
 ```
 
 ## Publicar una versión
-```
-git tag v1.1.0 && git push origin v1.1.0
-```
-GitHub Actions compila el APK y lo adjunta a una nueva *Release*.
+Cada cambio que se sube a `main` compila automáticamente el APK y crea una *Release* nueva (`v1.0.N`) con el archivo listo para instalar.
+Para una versión con número propio: `git tag v1.1.0 && git push origin v1.1.0`.
