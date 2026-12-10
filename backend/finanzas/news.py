@@ -281,6 +281,9 @@ def classify(clusters: list[dict], portfolio: list[dict], entornos: dict, llm: L
         rel = "; ".join(f"{k}: {', '.join(v[:6])}" for k, v in e.items() if isinstance(v, list) and v and k != "keywords")
         ctx_lines.append(f"- {s['symbol']} ({s.get('name')}) [{s.get('role', 'cartera')}] {rel}")
     ctx = "\n".join(ctx_lines)
+    if llm.only_anonymous():
+        batch = 5  # la IA anónima corta las respuestas largas
+        clusters.sort(key=lambda c: -len(c["sources"]))  # primero las noticias con más fuentes
     for i in range(0, len(clusters), batch):
         chunk = clusters[i : i + batch]
         listing = "\n".join(

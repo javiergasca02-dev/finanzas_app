@@ -121,6 +121,10 @@ class LLMChain:
     def available(self) -> list[str]:
         return [p for p in self.order if PROVIDERS[p].usable and p not in self.exhausted]
 
+    def only_anonymous(self) -> bool:
+        av = self.available()
+        return bool(av) and all(PROVIDERS[a].keyless and not PROVIDERS[a].key for a in av)
+
     def _stat(self, prov: str, key: str):
         s = self.stats.setdefault(prov, {"ok": 0, "fail": 0, "rate_limited": 0, "model": None})
         s[key] = s.get(key, 0) + 1
@@ -270,6 +274,7 @@ class LLMChain:
                 return extract_json(text), who
             except ValueError as e:
                 last_err = e
+                log.info("Respuesta no JSON de %s (%d caracteres)", who, len(text))
                 prov = who.split("/")[0]
                 if [x for x in self.available() if x != prov]:
                     self.exhausted.add(prov)  # que conteste otra IA
@@ -287,6 +292,16 @@ def extract_json(text: str):
         return json.loads(text)
     except json.JSONDecodeError:
         pass
+    # lista cortada a medias (respuesta truncada): quedarse con los objetos completos
+    start = text.find("[")
+    if start != -1 and (text.find("{") == -1 or start < text.find("{")):
+        body = text[start:]
+        end = body.rfind("}")
+        while end > 0:
+            try:
+                return json.loads(body[: end + 1] + "]")
+            except json.JSONDecodeError:
+                end = body.rfind("}", 0, end)
     for open_c, close_c in (("{", "}"), ("[", "]")):
         start = text.find(open_c)
         end = text.rfind(close_c)
