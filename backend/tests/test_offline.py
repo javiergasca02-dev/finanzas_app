@@ -32,7 +32,7 @@ def fake_info(symbol):
             "preMarketPrice": 199, "preMarketChangePercent": -0.5, "currency": "USD"}
 
 
-def fake_gather(stocks, entornos, general):
+def fake_gather(stocks, entornos, general, full=True):
     now = datetime.now(timezone.utc).isoformat()
     base = []
     for s in stocks:

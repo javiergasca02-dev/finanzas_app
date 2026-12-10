@@ -145,7 +145,7 @@ def finnhub_news(symbol: str) -> list[dict]:
         return []
 
 
-def gather(stocks: list[dict], entornos: dict, general_queries: list[str]) -> list[dict]:
+def gather(stocks: list[dict], entornos: dict, general_queries: list[str], full: bool = True) -> list[dict]:
     """stocks: [{symbol, name, important}] ; entornos: {symbol: {...}}"""
     items: list[dict] = []
     for s in stocks:
@@ -158,6 +158,8 @@ def gather(stocks: list[dict], entornos: dict, general_queries: list[str]) -> li
         items += google_news(f'"{short}" stock OR shares', "empresa", sym)
         items += google_news(f'"{short}" acciones OR bolsa', "empresa_es", sym, "es")
         ent = entornos.get(sym) or {}
+        if not full:
+            continue
         groups = [
             ("clientes", ent.get("clientes", [])), ("proveedores", ent.get("proveedores", [])),
             ("competidores", ent.get("competidores", [])), ("materias", ent.get("materias", [])),

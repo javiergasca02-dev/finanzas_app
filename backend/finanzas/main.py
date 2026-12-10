@@ -303,10 +303,15 @@ def run(cfg: dict, state: dict) -> dict:
 
     # 3) noticias
     general = cfg.get("general_queries") or DEFAULT_GENERAL
-    raw = news.gather(stocks, entornos, general)
+    # búsquedas del entorno (clientes, proveedores, figuras...) cada ~30 min para no saturar las fuentes
+    full = time.time() - state.get("last_full_news", 0) >= 28 * 60
+    raw = news.gather(stocks, entornos, general, full=full)
+    if full:
+        state["last_full_news"] = time.time()
     clusters = news.cluster(raw)
     store = {n["id"]: n for n in state.get("news_store", [])}
-    new = [c for c in clusters if c["id"] not in store]
+    seen = state.setdefault("seen_news", {})
+    new = [c for c in clusters if c["id"] not in store and c["id"] not in seen]
     for c in clusters:  # actualizar fuentes de noticias ya conocidas (puede pasar de rumor a confirmado)
         if c["id"] in store:
             old = store[c["id"]]
@@ -320,8 +325,12 @@ def run(cfg: dict, state: dict) -> dict:
                 news.finalize(old)
     new = sorted(new, key=lambda c: (-len(c["sources"]), c["published"]), reverse=False)[:int(os.environ.get("MAX_NEW_NEWS", "60"))]
     news.classify(new, stocks, entornos, llm)
+    now_ts = time.time()
     for c in new:
         store[c["id"]] = c
+        seen[c["id"]] = now_ts
+    for k in [k for k, v in seen.items() if now_ts - v > 5 * 86400]:
+        seen.pop(k)
     cutoff = datetime.now(timezone.utc) - timedelta(days=4)
     keep = [n for n in store.values()
             if datetime.fromisoformat(n["published"]) >= cutoff

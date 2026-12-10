@@ -122,7 +122,7 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: (L
                 "Análisis" -> analysisTab(b, asset)
                 "Noticias" -> newsTab(backend?.news.orEmpty().filter { asset.backendSymbol in it.tickers }, assets)
                 "Entorno" -> item { EntornoTab(vm, asset, b) }
-                "Compras" -> item { LotsTab(vm, asset, pos, settings.defaultThresholdPct) }
+                "Compras" -> item { LotsTab(vm, asset, pos, settings.defaultThresholdPct, onDeleted = onBack) }
                 "Hoy" -> fundTodayTab(backend?.funds?.get(asset.id.toString()))
             }
             item { Disclaimer() }

@@ -137,7 +137,7 @@ private val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LotsTab(vm: AppViewModel, a: AssetEntity, p: Position?, defThr: Double) {
+fun LotsTab(vm: AppViewModel, a: AssetEntity, p: Position?, defThr: Double, onDeleted: () -> Unit = {}) {
     val allLots by vm.lots.collectAsState()
     val lots = allLots.filter { it.assetId == a.id }
     var showAdd by remember { mutableStateOf(false) }
@@ -180,7 +180,7 @@ fun LotsTab(vm: AppViewModel, a: AssetEntity, p: Position?, defThr: Double) {
     if (showAdd) AddLotDialog(a.id, p?.quote?.priceEur, onDismiss = { showAdd = false }) { vm.saveLot(it); showAdd = false }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        confirmButton = { TextButton({ vm.deleteAsset(a); confirmDelete = false }) { Text("Eliminar", color = Down) } },
+        confirmButton = { TextButton({ confirmDelete = false; onDeleted(); vm.deleteAsset(a) }) { Text("Eliminar", color = Down) } },
         dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancelar") } },
         title = { Text("¿Eliminar ${a.name}?") },
         text = { Text("Se borrarán también sus operaciones. No se puede deshacer (salvo que tengas una copia exportada).") },

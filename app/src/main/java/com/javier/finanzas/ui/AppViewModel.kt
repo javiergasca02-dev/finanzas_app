@@ -59,7 +59,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toast(m: String) { _message.value = m }
 
     fun refresh(force: Boolean = false, backend: Boolean = false) {
-        if (refreshJob?.isActive == true) return
+        if (refreshJob?.isActive == true && !force) return
+        refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _loading.value = true
             try {
@@ -73,6 +74,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 runCatching { c.portfolio.buildSnapshot(_backend.value) }
                 runCatching { com.javier.finanzas.widget.Widgets.updateAll(getApplication()) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _message.value = "Error al actualizar: ${e.message}"
             } finally {
@@ -114,19 +117,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val id = if (a.id == 0L) c.db.assets().insert(a) else { c.db.assets().update(a); a.id }
         firstLot?.let { c.db.lots().insert(it.copy(assetId = id)) }
         onDone(id)
-        refresh(force = false)
+        refresh(force = true)
         syncConfig(silent = true)
     }
 
     fun deleteAsset(a: AssetEntity) = viewModelScope.launch {
         c.db.lots().deleteFor(a.id)
         c.db.assets().delete(a)
-        refresh()
+        refresh(force = true)
         syncConfig(silent = true)
     }
 
-    fun saveLot(l: LotEntity) = viewModelScope.launch { c.db.lots().insert(l); refresh() }
-    fun deleteLot(l: LotEntity) = viewModelScope.launch { c.db.lots().delete(l); refresh() }
+    fun saveLot(l: LotEntity) = viewModelScope.launch { c.db.lots().insert(l); refresh(force = true) }
+    fun deleteLot(l: LotEntity) = viewModelScope.launch { c.db.lots().delete(l); refresh(force = true) }
 
     fun setEntorno(a: AssetEntity, json: String?) = viewModelScope.launch {
         c.db.assets().update(a.copy(entornoJson = json))

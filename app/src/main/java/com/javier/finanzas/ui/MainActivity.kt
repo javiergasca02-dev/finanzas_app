@@ -137,7 +137,7 @@ private fun AppRoot(pending: MutableStateFlow<Intent?>) {
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000)
-            vm.refresh(force = true, backend = false)
+            if (!vm.loading.value) vm.refresh(force = true, backend = false)
         }
     }
     LaunchedEffect(intent, assets) {
@@ -197,7 +197,7 @@ private fun AppRoot(pending: MutableStateFlow<Intent?>) {
 
 @Composable
 private fun AppNav(nav: NavHostController, vm: AppViewModel, modifier: Modifier) {
-    NavHost(nav, startDestination = "portfolio", modifier = modifier) {
+    NavHost(nav, startDestination = "portfolio?tab={tab}", modifier = modifier) {
         composable("portfolio?tab={tab}", arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) {
             PortfolioScreen(vm, it.arguments?.getInt("tab") ?: 0,
                 onOpen = { id -> nav.navigate("asset/$id") }, onAdd = { kind -> nav.navigate("add?kind=$kind") })
