@@ -5,7 +5,7 @@ from finanzas import main
 logging.basicConfig(level=logging.INFO)
 cfg = {"stocks": [{"symbol": "NVDA", "name": "NVIDIA Corporation", "role": "cartera", "important": True},
                   {"symbol": "SAN.MC", "name": "Banco Santander", "role": "favorito"}],
-       "funds": [{"id": "1", "name": "Fondo S&P 500", "symbol": "0P0000KSPA.F", "proxy": "SP500"}]}
+       "funds": [{"id": "1", "name": "Fondo S&P 500", "symbol": "SXR8.DE", "proxy": "SP500"}]}
 state = {}
 t = time.time()
 out = main.run(cfg, state)
