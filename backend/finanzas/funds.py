@@ -22,9 +22,19 @@ def sp500_holdings() -> list[dict]:
         r = requests.get(SPY_XLSX, headers={"User-Agent": "Mozilla/5.0"}, timeout=40)
         r.raise_for_status()
         raw = pd.read_excel(io.BytesIO(r.content), header=None)
-        hdr = raw.index[raw.apply(lambda row: row.astype(str).str.contains("Ticker").any(), axis=1)][0]
-        df = pd.read_excel(io.BytesIO(r.content), skiprows=hdr + 1, header=None)
+        hdr = None
+        for i in range(min(len(raw), 40)):
+            cells = {str(c).strip() for c in raw.iloc[i].tolist()}
+            if {"Ticker", "Weight", "Name"} <= cells:
+                hdr = i
+                break
+        if hdr is None:
+            raise ValueError("cabecera no encontrada")
+        df = raw.iloc[hdr + 1:].copy()
         df.columns = [str(c).strip() for c in raw.iloc[hdr].tolist()]
+        df["Weight"] = pd.to_numeric(df["Weight"], errors="coerce")
+        if "Sector" not in df.columns:
+            df["Sector"] = None
         df = df[["Name", "Ticker", "Weight", "Sector"]].dropna(subset=["Ticker", "Weight"])
         df = df[df["Ticker"].astype(str).str.match(r"^[A-Z.]+$")]
         out = [{"symbol": str(t).replace(".", "-"), "name": str(n).title(), "weight": float(w) / 100, "sector": s}

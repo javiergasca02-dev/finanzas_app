@@ -37,7 +37,7 @@ App Android personal para seguir una cartera de **acciones (Trade Republic)** y 
 
 - Todo lo que se guarda en el repositorio va **cifrado con AES-256-GCM** usando tu clave. El repositorio es público, pero nadie puede leer qué valores sigues.
 - Los nombres de tus valores también se **ocultan en los registros** de GitHub Actions.
-- **IAs en relevo**: Gemini → Groq → Cerebras → GitHub Models → Mistral → OpenRouter → Hugging Face. Si una llega al límite gratuito, sigue la siguiente. Sin configurar ninguna clave ya funciona con **GitHub Models** (incluido gratis en Actions). Si no hay ninguna IA disponible, las noticias se clasifican con reglas.
+- **IAs en relevo**: Gemini → Groq → Cerebras → Mistral → OpenRouter → Hugging Face → Pollinations. Si una llega al límite gratuito, sigue la siguiente. Sin configurar ninguna clave funciona con **Pollinations** (acceso anónimo, lento y con límites), pero se recomienda añadir al menos Gemini o Groq. Si no hay ninguna IA disponible, las noticias se clasifican con reglas.
 
 ## Puesta en marcha
 
@@ -54,7 +54,7 @@ Inventa una frase larga (p. ej. `mi-cartera-2026-hipopotamo-azul`). En GitHub: *
 | `FINANZAS_KEY` | tu frase (obligatorio) |
 
 ### 3. (Opcional) Claves de IAs gratuitas
-Cuantas más añadas, más margen antes de llegar a los límites gratuitos. Todas tienen plan gratuito sin tarjeta:
+Muy recomendable añadir al menos una (Gemini y Groq son las más generosas). Cuantas más añadas, más margen antes de llegar a los límites gratuitos. Todas tienen plan gratuito sin tarjeta:
 
 | Secreto | Dónde conseguirlo |
 |---|---|
@@ -64,9 +64,10 @@ Cuantas más añadas, más margen antes de llegar a los límites gratuitos. Toda
 | `MISTRAL_API_KEY` | console.mistral.ai (plan Experiment) |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys (usa modelos `:free`) |
 | `HF_TOKEN` | huggingface.co → Settings → Access Tokens |
+| `POLLINATIONS_API_KEY` | enter.pollinations.ai (opcional: más límite que el acceso anónimo) |
 | `FINNHUB_API_KEY` | finnhub.io (más noticias por empresa) |
 
-Para cambiar el orden de las IAs: variable de repositorio `LLM_ORDER` (p. ej. `groq,gemini,github`).
+Para cambiar el orden de las IAs: variable de repositorio `LLM_ORDER` (p. ej. `groq,gemini,pollinations`).
 
 ### 4. Token para que la app envíe tu lista de valores
 GitHub → **Settings → Developer settings → Fine-grained tokens → Generate new token**:

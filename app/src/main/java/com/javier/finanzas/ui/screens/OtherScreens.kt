@@ -244,7 +244,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Gap()
                     KV("Último análisis", ago(b.generatedAt), hint = b.runSeconds?.let { "Duró ${it.toInt()} s" })
                     b.llm?.let { l ->
-                        KV("IAs configuradas", l.available.joinToString().ifBlank { "solo GitHub Models" })
+                        KV("IAs disponibles", l.available.joinToString().ifBlank { "ninguna" })
                         l.stats.forEach { (name, st) ->
                             KV("  $name", "${st.ok} ok · ${st.rateLimited} límite · ${st.fail} error", hint = st.model)
                         }
@@ -323,7 +323,7 @@ fun SettingsScreen(vm: AppViewModel) {
             SectionCard("Acerca de") {
                 Pill("Datos: Yahoo Finance, Google News, SEC, medios", Info)
                 Gap(4)
-                Text("IAs gratuitas en relevo: Gemini, Groq, Cerebras, GitHub Models, Mistral, OpenRouter y Hugging Face. " +
+                Text("IAs gratuitas en relevo: Gemini, Groq, Cerebras, Mistral, OpenRouter, Hugging Face y Pollinations (sin clave). " +
                     "Si una llega a su límite, continúa la siguiente.", style = MaterialTheme.typography.bodySmall)
             }
             Disclaimer()

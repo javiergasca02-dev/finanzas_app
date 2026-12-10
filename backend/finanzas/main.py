@@ -360,7 +360,7 @@ def run(cfg: dict, state: dict) -> dict:
     # 6) resumen matinal y alertas
     out["morning"] = morning_summary(out, state, llm)
     out["alerts"] = build_alerts(out, state, cfg)
-    out["llm"] = {"available": [p for p in llm.order if PROVIDERS[p].key],
+    out["llm"] = {"available": [p for p in llm.order if PROVIDERS[p].usable],
                   "stats": llm.stats, "calls": llm.calls}
     return out
 
