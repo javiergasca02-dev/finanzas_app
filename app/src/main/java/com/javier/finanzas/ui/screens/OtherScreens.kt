@@ -46,6 +46,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.javier.finanzas.data.asText
+import com.javier.finanzas.domain.Briefs
+import com.javier.finanzas.ui.components.BriefCard
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import com.javier.finanzas.ui.AppViewModel
 import com.javier.finanzas.ui.components.Disclaimer
 import com.javier.finanzas.ui.components.Gap
@@ -66,52 +70,91 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.time.OffsetDateTime
 
-// ------------------------------------------------------------------ Noticias
+// ------------------------------------------------------------------ Novedades / Noticias
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewsScreen(vm: AppViewModel, tickerArg: String?) {
+fun NewsScreen(vm: AppViewModel, tickerArg: String?, onOpen: (Long, Int) -> Unit) {
     val backend by vm.backend.collectAsState()
     val assets by vm.assets.collectAsState()
+    val positions by vm.positions.collectAsState()
+    val settings by vm.settings.state.collectAsState()
     val loading by vm.loading.collectAsState()
+    var view by rememberSaveable { mutableStateOf(if (tickerArg != null) 1 else 0) }
     var filter by rememberSaveable { mutableStateOf("Mi cartera") }
     var ticker by rememberSaveable { mutableStateOf(tickerArg) }
     val mine = assets.map { it.backendSymbol }.toSet()
+    val fundIds = assets.filter { it.isFund }.map { it.id.toString() }.toSet()
+    val nameFor: (String) -> String = { t -> assets.firstOrNull { it.backendSymbol == t }?.name ?: t }
+    val briefs = remember(positions, backend, settings.sharpMovePct) { Briefs.build(positions, backend, settings.sharpMovePct) }
     val all = backend?.news.orEmpty()
     val list = all.filter { n ->
         val t = ticker
         (t == null || t in n.tickers) && when (filter) {
-            "Mi cartera" -> n.tickers.any { it in mine }
+            "Mi cartera" -> n.tickers.any { it in mine } || n.funds.any { it in fundIds }
+            "Fondos" -> n.funds.any { it in fundIds }
             "Alto impacto" -> n.impact == "alto"
             "Sin confirmar" -> n.verification in setOf("rumor", "una_fuente")
             "Figuras públicas" -> n.category == "figura_publica" || n.figures.isNotEmpty()
             "Mercado" -> "macro" in n.origins
             else -> true
         }
-    }
+    }.sortedByDescending { it.score }
     Scaffold(topBar = {
-        TopAppBar(title = { Column { Text("Noticias"); backend?.generatedAt?.let { Text("Análisis ${ago(it)}", style = MaterialTheme.typography.labelSmall, color = Muted) } } })
+        TopAppBar(title = { Column { Text("Novedades"); backend?.generatedAt?.let { Text("Análisis ${ago(it)}", style = MaterialTheme.typography.labelSmall, color = Muted) } } })
     }) { pad ->
         PullToRefreshBox(loading, { vm.refresh(force = true, backend = true) }, Modifier.padding(pad)) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Mi cartera", "Alto impacto", "Sin confirmar", "Figuras públicas", "Mercado", "Todas").forEach { f ->
-                            FilterChip(filter == f, { filter = f }, { Text(f) })
+                    SecondaryTabRow(selectedTabIndex = view) {
+                        Tab(view == 0, { view = 0 }, text = { Text("Resumen del día") })
+                        Tab(view == 1, { view = 1 }, text = { Text("Todas las noticias") })
+                    }
+                }
+                if (backend == null) {
+                    item { SectionCard { Text("Configura el servidor en Ajustes para recibir noticias analizadas.", color = Muted) } }
+                } else if (view == 0) {
+                    item {
+                        Text("Ordenado por el dinero que tienes en cada posición y por cuánto se ha movido. Toca una tarjeta para ver el porqué, " +
+                            "las posibles consecuencias y las noticias clave.",
+                            style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                    val main = briefs.filter { it.notable }
+                    val calm = briefs.filter { !it.notable }
+                    if (briefs.isEmpty()) item { SectionCard { Text("Añade posiciones para ver aquí su resumen diario.", color = Muted) } }
+                    items(main, key = { it.key }) { b ->
+                        BriefCard(b, nameFor, onOpenDetail = { onOpen(b.assetId, if (b.isFund) 1 else 0) })
+                    }
+                    if (calm.isNotEmpty()) item {
+                        SectionCard("Sin cambios importantes") {
+                            calm.forEach { b ->
+                                Row(Modifier.fillMaxWidth().clickable { onOpen(b.assetId, 0) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(b.name, Modifier.weight(1f), maxLines = 1)
+                                    Text(pct(b.changePct), color = pctColor(b.changePct), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
                         }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(ticker == null, { ticker = null }, { Text("Todos los valores") })
-                        assets.filter { !it.isFund }.forEach { a -> FilterChip(ticker == a.backendSymbol, { ticker = a.backendSymbol }, { Text(a.name) }) }
+                    val macro = all.filter { "macro" in it.origins }.sortedByDescending { it.score }.take(3)
+                    if (macro.isNotEmpty()) {
+                        item { Text("Mercado en general", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(16.dp, 8.dp)) }
+                        items(macro, key = { "m" + it.id }) { n -> NewsCard(n, nameFor) }
                     }
-                }
-                item {
-                    Text("✅ confirmado por varios medios · 🏛 fuente oficial · ❔ una sola fuente · ⚠️ rumor: no decidas sin verificar",
-                        style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                }
-                if (backend == null) item { SectionCard { Text("Configura el servidor en Ajustes para recibir noticias analizadas.", color = Muted) } }
-                else if (list.isEmpty()) item { SectionCard { Text("Nada con este filtro.", color = Muted) } }
-                items(list, key = { it.id }) { n ->
-                    NewsCard(n) { t -> assets.firstOrNull { it.backendSymbol == t }?.name ?: t }
+                } else {
+                    item {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Mi cartera", "Fondos", "Alto impacto", "Sin confirmar", "Figuras públicas", "Mercado", "Todas").forEach { f ->
+                                FilterChip(filter == f, { filter = f }, { Text(f) })
+                            }
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(ticker == null, { ticker = null }, { Text("Todos los valores") })
+                            assets.filter { !it.isFund }.forEach { a -> FilterChip(ticker == a.backendSymbol, { ticker = a.backendSymbol }, { Text(a.name) }) }
+                        }
+                        Text("Ordenadas por importancia. ✅ confirmado · 🏛 oficial · ❔ pocas fuentes · ⚠️ rumor: no decidas sin verificar",
+                            style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    }
+                    if (list.isEmpty()) item { SectionCard { Text("Nada con este filtro.", color = Muted) } }
+                    items(list, key = { it.id }) { n -> NewsCard(n, nameFor) }
                 }
                 item { Disclaimer() }
             }

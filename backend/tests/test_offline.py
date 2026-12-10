@@ -32,7 +32,7 @@ def fake_info(symbol):
             "preMarketPrice": 199, "preMarketChangePercent": -0.5, "currency": "USD"}
 
 
-def fake_gather(stocks, entornos, general, full=True):
+def fake_gather(stocks, entornos, general, full=True, drivers=None):
     now = datetime.now(timezone.utc).isoformat()
     base = []
     for s in stocks:
@@ -44,6 +44,9 @@ def fake_gather(stocks, entornos, general, full=True):
             {"raw_id": s["symbol"] + "3", "title": "Trump reportedly considering new chip export ban to China",
              "url": "https://x.com/y", "source": "X", "published": now, "snippet": "", "origin": "figuras", "hint": s["symbol"]},
         ]
+    for d in drivers or []:
+        base.append({"raw_id": "d" + d["symbol"], "title": f"{d['name']} shares slide after weak iPhone demand",
+                     "url": "https://reuters.com/z", "source": "Reuters", "published": now, "snippet": "", "origin": "fondo", "hint": d["symbol"]})
     base.append({"raw_id": "m1", "title": "Wall Street closes higher on tech rally", "url": "https://apnews.com",
                  "source": "AP News", "published": now, "snippet": "", "origin": "macro", "hint": None})
     return base
@@ -96,6 +99,11 @@ def test_end_to_end(monkeypatch=None):
     rumor = [n for n in out["news"] if "Trump" in n["title"]]
     assert rumor and rumor[0]["verification"] == "rumor" and rumor[0]["warning_es"]
     assert out["funds"]["f1"]["contributors_pos"][0]["symbol"] == "NVDA"
+    assert out["funds"]["f1"]["brief"]["titular"]
+    assert all("score" in n for n in out["news"])
+    drv = [n for n in out["news"] if "iPhone" in n["title"]]
+    assert drv and "f1" in drv[0]["funds"], drv
+    assert "AAPL" in out["funds"]["f1"]["drivers_news"]
     env = crypto.encrypt_json(out, "clave de prueba")
     back = crypto.decrypt_json(env, "clave de prueba")
     assert back["assets"]["NVDA"]["symbol"] == "NVDA"

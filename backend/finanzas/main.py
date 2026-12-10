@@ -114,10 +114,12 @@ def narrative(sym: str, a: dict, rel_news: list[dict], state: dict, llm: LLMChai
     t = a.get("technical") or {}
     f = a.get("fundamentals") or {}
     s = a.get("signal") or {}
+    rel_news = sorted(rel_news, key=lambda n: -n.get("score", 0))
     key_data = {
         "score": t.get("score"), "bias": t.get("bias"), "action": s.get("action"),
         "pats": [p["name"] for p in t.get("patterns", []) if p["status"] == "identificado"],
         "news": [n["id"] for n in rel_news[:5]], "day": now_mad().strftime("%Y-%m-%d"),
+        "move": round(((a.get("overnight") or {}).get("regular_change_pct") or 0) / 1.5),
     }
     h = _hash(key_data)
     cache = state.setdefault("analysis", {})
@@ -136,14 +138,18 @@ def narrative(sym: str, a: dict, rel_news: list[dict], state: dict, llm: LLMChai
                     "soportes": [l["price"] for l in t.get("levels", []) if l["kind"] == "soporte"][:3],
                     "resistencias": [l["price"] for l in t.get("levels", []) if l["kind"] == "resistencia"][:3]},
         "senal_modelo": {k: s.get(k) for k in ("action", "score", "confidence", "reasons", "risks", "deteriorating")},
-        "noticias": [{"titular": n.get("summary_es") or n["title"], "impacto": n.get("impact"),
+        "noticias": [{"id": n["id"], "titular": n.get("summary_es") or n["title"], "impacto": n.get("impact"),
                       "verificacion": n.get("verification"), "por_que": n.get("why_es")} for n in rel_news[:6]],
         "fuera_de_horario": a.get("overnight"),
+        "variacion_hoy_pct": (a.get("overnight") or {}).get("regular_change_pct"),
     }
     user = (
         "Con estos datos (no inventes otros), escribe un análisis para un inversor particular. Devuelve JSON: "
-        '{"titular":"una frase", "situacion":"...", "grafico":"qué dice el análisis técnico y por qué", '
+        '{"titular":"una frase", "resumen_hoy":"una línea: cuánto se mueve hoy y por qué (la noticia o causa principal)", '
+        '"situacion":"...", "grafico":"qué dice el análisis técnico y por qué", '
         '"fundamentales":"...", "noticias_entorno":"...", "riesgos":"...", "vigilar":["niveles o eventos concretos"], '
+        '"consecuencias":"qué podría implicar lo de hoy a corto/medio plazo, con prudencia", '
+        '"noticias_clave":["ids de las noticias más importantes, de más a menos"], '
         '"conclusion":"mantener/comprar/vender o esperar y por qué, con prudencia"}. '
         "Español claro, frases cortas, cifras concretas. Indica cuando algo es incierto.\n\n"
         + json.dumps(ctx, ensure_ascii=False, default=str)
@@ -161,32 +167,59 @@ def narrative(sym: str, a: dict, rel_news: list[dict], state: dict, llm: LLMChai
         return c["data"] if c else None
 
 
-def fund_explanation(f: dict, macro_news: list[dict], state: dict, llm: LLMChain) -> str | None:
-    key = _hash([f.get("session_date"), round(f.get("estimated_change_pct") or 0, 2), f.get("nav_date")])
-    cache = state.setdefault("fund_text", {})
-    c = cache.get(f["id"] or f["name"])
+def fund_brief(f: dict, fund_news: list[dict], macro_news: list[dict], state: dict, llm: LLMChain) -> dict:
+    """Resumen del día del fondo: titular, porqué, posibles consecuencias y noticias clave."""
+    top = sorted(fund_news, key=lambda n: -n.get("score", 0))[:8]
+    key = _hash([f.get("session_date"), round(f.get("estimated_change_pct") or 0, 1), f.get("nav_date"), [n["id"] for n in top[:5]]])
+    cache = state.setdefault("fund_brief", {})
+    fid = f["id"] or f["name"]
+    c = cache.get(fid)
     if c and c["hash"] == key:
-        return c["text"]
+        return c["data"]
+    movers = f["contributors_neg"][:4] + f["contributors_pos"][:4]
     ctx = {
-        "fondo": f["name"], "indice_variacion_pct": f.get("index_change_pct"), "efecto_divisa_pts": f.get("fx_effect_pts"),
-        "estimacion_fondo_eur_pct": f.get("estimated_change_pct"),
-        "mas_positivas": [(c["name"], c["return_pct"], c["contribution_pts"]) for c in f["contributors_pos"][:5]],
-        "mas_negativas": [(c["name"], c["return_pct"], c["contribution_pts"]) for c in f["contributors_neg"][:5]],
+        "fondo": f["name"], "indice": f.get("proxy"), "variacion_indice_pct": f.get("index_change_pct"),
+        "efecto_divisa_pts": f.get("fx_effect_pts"), "estimacion_fondo_eur_pct": f.get("estimated_change_pct"),
+        "empresas_que_mas_mueven": [{"empresa": m["name"], "simbolo": m["symbol"], "variacion_pct": m["return_pct"],
+                                     "aporta_pts": m["contribution_pts"]} for m in movers],
         "sectores": f.get("sectors"),
-        "titulares_mercado": [n.get("summary_es") or n["title"] for n in macro_news[:8]],
+        "noticias": [{"id": n["id"], "titular": n.get("summary_es") or n["title"], "empresas": n.get("tickers") or n.get("hints"),
+                      "impacto": n.get("impact"), "verificacion": n.get("verification")} for n in top],
+        "mercado": [n.get("summary_es") or n["title"] for n in macro_news[:6]],
     }
-    user = ("Explica en 4-6 frases en español por qué el fondo se ha movido así hoy: qué empresas y sectores han "
-            "empujado, el efecto del euro/dólar y el contexto de mercado según los titulares (sin inventar). "
-            "Devuelve JSON {\"texto\":\"...\"}.\n" + json.dumps(ctx, ensure_ascii=False, default=str))
+    user = ("Explica a un inversor español qué le ha pasado hoy a su fondo indexado. Usa solo estos datos. Devuelve JSON: "
+            '{"titular":"una línea tipo \'El S&P 500 cae un 0,8%: NVIDIA (-3%) y Microsoft (-2%) lastran por ...\'", '
+            '"porque":"3-5 frases: qué empresas y sectores lo mueven y por qué (según las noticias), y el efecto euro/dólar", '
+            '"consecuencias":"2-3 frases: qué podría implicar a corto/medio plazo, con prudencia; si es un movimiento normal dilo", '
+            '"vigilar":["2-4 cosas concretas"], "noticias_clave":["ids de las noticias que lo explican, de más a menos importante"]}\n'
+            + json.dumps(ctx, ensure_ascii=False, default=str))
     try:
-        data, who = llm.chat_json("Eres un analista de mercados claro y prudente.", user, max_tokens=900)
-        text = data.get("texto") if isinstance(data, dict) else None
-        if text:
-            text += f"\n\n(Generado por {who})"
-            cache[f["id"] or f["name"]] = {"hash": key, "text": text}
-        return text
+        data, who = llm.chat_json("Eres un analista de mercados claro, concreto y prudente.", user, max_tokens=1200)
+        if not isinstance(data, dict) or not data.get("titular"):
+            raise LLMUnavailable("formato")
+        data["generated_by"] = who
     except LLMUnavailable:
-        return c["text"] if c else None
+        data = c["data"] if c else fallback_fund_brief(f, top)
+        return data
+    ids = {n["id"] for n in fund_news}
+    data["noticias_clave"] = [i for i in (data.get("noticias_clave") or []) if i in ids] or [n["id"] for n in top[:3]]
+    data["generated_at"] = datetime.now(timezone.utc).isoformat()
+    cache[fid] = {"hash": key, "data": data}
+    return data
+
+
+def fallback_fund_brief(f: dict, top: list[dict]) -> dict:
+    ch = f.get("estimated_change_pct")
+    neg, pos = f["contributors_neg"][:2], f["contributors_pos"][:2]
+    lead = neg if (ch or 0) < 0 else pos
+    names = " y ".join(f"{m['name']} ({m['return_pct']:+.1f}%)" for m in lead if m.get("return_pct") is not None)
+    verb = "cae" if (ch or 0) < 0 else "sube"
+    tit = f"{f['name']} {verb} {abs(ch or 0):.2f}%" + (f": {'lastran' if (ch or 0) < 0 else 'empujan'} {names}" if names else "")
+    fx = f.get("fx_effect_pts")
+    porque = (f"El índice se mueve {f.get('index_change_pct') or 0:+.2f}%"
+              + (f" y el cambio euro/dólar aporta {fx:+.2f} puntos." if fx is not None else "."))
+    return {"titular": tit, "porque": porque, "consecuencias": "", "vigilar": [],
+            "noticias_clave": [n["id"] for n in top[:3]], "generated_by": "plantilla"}
 
 
 def morning_summary(out: dict, state: dict, llm: LLMChain) -> dict | None:
@@ -301,11 +334,31 @@ def run(cfg: dict, state: dict) -> dict:
     for sym, e in entornos.items():
         out["assets"][sym]["entorno"] = e
 
-    # 3) noticias
+    # 3) fondos: qué empresas los mueven hoy (sin IA todavía)
+    fc = state.setdefault("funds_cache", {})
+    drivers: dict[str, dict] = {}
+    for f in fund_cfg:
+        try:
+            fa = fundsmod.analyze_fund(f, fc)
+            fid = f.get("id") or f["name"]
+            out["funds"][fid] = fa
+            movers = sorted(fa["contributors_neg"][:4] + fa["contributors_pos"][:4],
+                            key=lambda m: -abs(m.get("contribution_pts") or 0))[:5]
+            for m in movers:
+                if abs(m.get("contribution_pts") or 0) < 0.01:
+                    continue
+                d = drivers.setdefault(m["symbol"], {"symbol": m["symbol"], "name": m["name"], "funds": set(),
+                                                     "role": "mueve tus fondos"})
+                d["funds"].add(fid)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Fondo %s falló: %s", f.get("name"), e)
+
+    # 4) noticias (tus acciones, su entorno, las empresas que mueven tus fondos y el mercado)
     general = cfg.get("general_queries") or DEFAULT_GENERAL
-    # búsquedas del entorno (clientes, proveedores, figuras...) cada ~30 min para no saturar las fuentes
     full = time.time() - state.get("last_full_news", 0) >= 28 * 60
-    raw = news.gather(stocks, entornos, general, full=full)
+    my_syms = {s["symbol"] for s in stocks}
+    driver_list = [d for sym, d in drivers.items() if sym not in my_syms]
+    raw = news.gather(stocks, entornos, general, full=full, drivers=driver_list)
     if full:
         state["last_full_news"] = time.time()
     clusters = news.cluster(raw)
@@ -323,8 +376,8 @@ def run(cfg: dict, state: dict) -> dict:
             old["verification"] = news.verification(old)
             if old["verification"] != prev_v:
                 news.finalize(old)
-    new = sorted(new, key=lambda c: (-len(c["sources"]), c["published"]), reverse=False)[:int(os.environ.get("MAX_NEW_NEWS", "60"))]
-    news.classify(new, stocks, entornos, llm)
+    new = sorted(new, key=lambda c: (-len(c["sources"]), c["published"]))[:int(os.environ.get("MAX_NEW_NEWS", "60"))]
+    news.classify(new, stocks + [{"symbol": d["symbol"], "name": d["name"], "role": d["role"]} for d in driver_list], entornos, llm)
     now_ts = time.time()
     for c in new:
         store[c["id"]] = c
@@ -334,30 +387,39 @@ def run(cfg: dict, state: dict) -> dict:
     cutoff = datetime.now(timezone.utc) - timedelta(days=4)
     keep = [n for n in store.values()
             if datetime.fromisoformat(n["published"]) >= cutoff
-            and (n.get("relation") != "ninguna" or "macro" in n.get("origins", []))]
+            and (n.get("relation") != "ninguna" or n.get("origins") and set(n["origins"]) & {"macro", "fondo"})]
+    # importancia y fondos a los que afecta cada noticia
+    fund_ids = list(out["funds"].keys())
+    for n in keep:
+        n["score"] = news.score(n)
+        syms = set(n.get("tickers") or []) | set(n.get("hints") or [])
+        fl = sorted({fid for sym in syms if sym in drivers for fid in drivers[sym]["funds"]})
+        if not fl and "macro" in (n.get("origins") or []):
+            fl = fund_ids
+        n["funds"] = fl
     keep.sort(key=lambda n: n["published"], reverse=True)
     state["news_store"] = keep[:400]
     out["news"] = keep[:250]
 
-    # 4) señal y narrativa
+    # 5) señal y narrativa por acción
     for sym, a in out["assets"].items():
         a["signal"] = signal(sym, a.get("technical"), a.get("fundamentals"), out["news"])
-        rel = [n for n in out["news"] if sym in (n.get("tickers") or [])]
+        rel = sorted([n for n in out["news"] if sym in (n.get("tickers") or [])], key=lambda n: -n.get("score", 0))
         a["news_ids"] = [n["id"] for n in rel[:30]]
         a["analysis"] = narrative(sym, a, rel, state, llm, force=False)
 
-    # 5) fondos
-    macro = [n for n in out["news"] if "macro" in n.get("origins", [])]
-    fc = state.setdefault("funds_cache", {})
-    for f in fund_cfg:
-        try:
-            fa = fundsmod.analyze_fund(f, fc)
-            fa["explanation_es"] = fund_explanation(fa, macro, state, llm)
-            out["funds"][f.get("id") or f["name"]] = fa
-        except Exception as e:  # noqa: BLE001
-            log.exception("Fondo %s falló: %s", f.get("name"), e)
+    # 6) resumen del día de cada fondo
+    macro = sorted([n for n in out["news"] if "macro" in n.get("origins", [])], key=lambda n: -n.get("score", 0))
+    for fid, fa in out["funds"].items():
+        fnews = [n for n in out["news"] if fid in (n.get("funds") or []) and "macro" not in (n.get("origins") or [])]
+        fa["drivers_news"] = {m["symbol"]: [n["id"] for n in sorted(fnews, key=lambda n: -n.get("score", 0))
+                                            if m["symbol"] in (set(n.get("tickers") or []) | set(n.get("hints") or []))][:5]
+                              for m in fa["contributors_neg"][:5] + fa["contributors_pos"][:5]}
+        brief = fund_brief(fa, fnews, macro, state, llm)
+        fa["brief"] = brief
+        fa["explanation_es"] = brief.get("porque")
 
-    # 6) resumen matinal y alertas
+    # 7) resumen matinal y alertas
     out["morning"] = morning_summary(out, state, llm)
     out["alerts"] = build_alerts(out, state, cfg)
     out["llm"] = {"available": [p for p in llm.order if PROVIDERS[p].usable],

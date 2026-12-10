@@ -113,7 +113,7 @@ private data class Tab(val route: String, val label: String, val icon: androidx.
 private val TABS = listOf(
     Tab("portfolio", "Cartera", Icons.Default.AccountBalanceWallet),
     Tab("favorites", "Favoritos", Icons.Default.Star),
-    Tab("news", "Noticias", Icons.Default.Newspaper),
+    Tab("news", "Novedades", Icons.Default.Newspaper),
     Tab("morning", "Noche", Icons.Default.WbTwilight),
     Tab("settings", "Ajustes", Icons.Default.Settings),
 )
@@ -145,8 +145,9 @@ private fun AppRoot(pending: MutableStateFlow<Intent?>) {
         val id = i.getLongExtra("assetId", -1L)
         val ticker = i.getStringExtra("ticker")
         val route = i.getStringExtra("route")
+        val tab = i.getIntExtra("tab", 0)
         when {
-            id > 0 -> nav.navigate("asset/$id")
+            id > 0 -> nav.navigate("asset/$id?tab=$tab")
             ticker != null -> assets.firstOrNull { it.backendSymbol == ticker || it.symbol == ticker }?.let { nav.navigate("asset/${it.id}") }
                 ?: nav.navigate("news")
             route == "funds" -> nav.navigate("portfolio?tab=1")
@@ -206,12 +207,15 @@ private fun AppNav(nav: NavHostController, vm: AppViewModel, modifier: Modifier)
             FavoritesScreen(vm, onOpen = { id -> nav.navigate("asset/$id") }, onAdd = { nav.navigate("add?kind=STOCK&fav=true") })
         }
         composable("news?ticker={ticker}", arguments = listOf(navArgument("ticker") { type = NavType.StringType; nullable = true; defaultValue = null })) {
-            NewsScreen(vm, it.arguments?.getString("ticker"))
+            NewsScreen(vm, it.arguments?.getString("ticker"), onOpen = { id, tab -> nav.navigate("asset/$id?tab=$tab") })
         }
         composable("morning") { MorningScreen(vm, onOpen = { id -> nav.navigate("asset/$id") }) }
         composable("settings") { SettingsScreen(vm) }
-        composable("asset/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
-            AssetDetailScreen(vm, it.arguments!!.getLong("id"), onBack = { nav.popBackStack() },
+        composable("asset/{id}?tab={tab}", arguments = listOf(
+            navArgument("id") { type = NavType.LongType },
+            navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
+        )) {
+            AssetDetailScreen(vm, it.arguments!!.getLong("id"), it.arguments?.getInt("tab") ?: 0, onBack = { nav.popBackStack() },
                 onEdit = { id -> nav.navigate("add?kind=EDIT&id=$id") })
         }
         composable(

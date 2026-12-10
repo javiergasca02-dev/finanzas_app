@@ -211,6 +211,9 @@ data class BNews(
     @SerialName("warning_es") val warning: String? = null,
     @SerialName("classified_by") val classifiedBy: String? = null,
     val origins: List<String> = emptyList(),
+    val hints: List<String> = emptyList(),
+    val funds: List<String> = emptyList(),
+    val score: Double = 0.0,
 )
 
 @Serializable
@@ -247,6 +250,8 @@ data class BFundOut(
     val sectors: List<BSector> = emptyList(),
     @SerialName("method_es") val method: String? = null,
     @SerialName("explanation_es") val explanation: String? = null,
+    val brief: JsonObject? = null,
+    @SerialName("drivers_news") val driversNews: Map<String, List<String>> = emptyMap(),
 )
 
 @Serializable

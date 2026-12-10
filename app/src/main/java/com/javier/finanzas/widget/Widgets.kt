@@ -70,11 +70,14 @@ object Widgets {
     }
 }
 
-private fun openApp(ctx: Context, assetId: Long? = null, route: String? = null) =
+private fun openApp(ctx: Context, assetId: Long? = null, route: String? = null, tab: Int? = null) =
     actionStartActivity(Intent(ctx, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        // cada destino necesita un Intent distinto para que Android no los mezcle
+        data = android.net.Uri.parse("finanzas://open/${assetId ?: 0}/${route ?: ""}/${tab ?: 0}")
         assetId?.let { putExtra("assetId", it) }
         route?.let { putExtra("route", it) }
+        tab?.let { putExtra("tab", it) }
     })
 
 @Composable
@@ -200,22 +203,21 @@ class NewsWidget : GlanceAppWidget() {
             val ctx = LocalContext.current
             val size = LocalSize.current
             Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(18.dp).padding(12.dp).clickable(openApp(ctx, route = "news"))) {
-                Header("NOTICIAS DE TU CARTERA", snap.updatedAt)
+                Header("NOVEDADES DE TU CARTERA", snap.updatedAt)
                 Spacer(GlanceModifier.height(4.dp))
-                if (snap.news.isEmpty()) {
-                    Text("Sin noticias relevantes (o servidor sin configurar)", style = TextStyle(color = MUTED, fontSize = 12.sp))
+                if (snap.briefs.isEmpty()) {
+                    Text("Sin novedades (o servidor sin configurar)", style = TextStyle(color = MUTED, fontSize = 12.sp))
                 }
-                val n = ((size.height.value - 40) / 34).toInt().coerceIn(1, 6)
-                snap.news.take(n).forEach { item ->
-                    val icon = when (item.verification) { "oficial" -> "🏛"; "confirmado" -> "✅"; "rumor" -> "⚠️"; else -> "❔" }
-                    Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                        Text(icon, style = TextStyle(fontSize = 12.sp))
-                        Spacer(GlanceModifier.width(4.dp))
-                        Column(GlanceModifier.defaultWeight()) {
-                            Text(item.title, maxLines = 2, style = TextStyle(color = if (item.warning) WARN else WHITE, fontSize = 12.sp,
-                                fontWeight = if (item.impact == "alto") FontWeight.Bold else FontWeight.Normal))
-                            Text(item.tickers.joinToString() + " · impacto " + (item.impact ?: "?"), style = TextStyle(color = MUTED, fontSize = 10.sp))
-                        }
+                val n = ((size.height.value - 36) / 38).toInt().coerceIn(1, 6)
+                snap.briefs.take(n).forEach { b ->
+                    val col = pctColor(b.changePct)
+                    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp).clickable(openApp(ctx, b.assetId, tab = if (b.isFund) 1 else 0)),
+                        verticalAlignment = Alignment.Top) {
+                        Text(if ((b.changePct ?: 0.0) >= 0) "▲" else "▼", style = TextStyle(color = col, fontSize = 12.sp))
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text((if (b.warning) "⚠️ " else "") + b.title, maxLines = 2,
+                            style = TextStyle(color = WHITE, fontSize = 12.sp, fontWeight = if (b.isFund) FontWeight.Bold else FontWeight.Normal),
+                            modifier = GlanceModifier.defaultWeight())
                     }
                 }
             }

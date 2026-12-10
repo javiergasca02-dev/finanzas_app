@@ -3,9 +3,9 @@
     <string name="widget_portfolio">Cartera de acciones</string>
     <string name="widget_funds">Fondos</string>
     <string name="widget_stock">Acción</string>
-    <string name="widget_news">Noticias y alertas</string>
+    <string name="widget_news">Novedades</string>
     <string name="widget_portfolio_desc">Valor, evolución del día y composición de tus acciones</string>
     <string name="widget_funds_desc">Evolución de tus fondos</string>
     <string name="widget_stock_desc">Una acción con su gráfico, soportes y señal</string>
-    <string name="widget_news_desc">Noticias de alto impacto de tu cartera</string>
+    <string name="widget_news_desc">Qué ha pasado hoy en tus fondos y acciones, por orden de importancia</string>
 </resources>

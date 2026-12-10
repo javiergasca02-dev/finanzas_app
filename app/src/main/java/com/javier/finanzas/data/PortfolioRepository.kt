@@ -63,6 +63,9 @@ data class AssetSnap(
 data class NewsSnap(val title: String, val verification: String, val impact: String?, val tickers: List<String>, val warning: Boolean)
 
 @Serializable
+data class BriefSnap(val assetId: Long, val isFund: Boolean, val title: String, val changePct: Double?, val warning: Boolean)
+
+@Serializable
 data class WidgetSnapshot(
     val updatedAt: Long = 0,
     val stocks: SummarySnap? = null,
@@ -70,6 +73,7 @@ data class WidgetSnapshot(
     val assets: List<AssetSnap> = emptyList(),
     val news: List<NewsSnap> = emptyList(),
     val sharpPct: Double = 3.0,
+    val briefs: List<BriefSnap> = emptyList(),
 )
 
 class PortfolioRepository(
@@ -192,9 +196,13 @@ class PortfolioRepository(
         val mySyms = all.map { it.asset.backendSymbol }.toSet()
         val news = backend?.news.orEmpty()
             .filter { it.tickers.any { t -> t in mySyms } && it.impact in setOf("alto", "medio") }
+            .sortedByDescending { it.score }
             .take(8)
             .map { NewsSnap(it.summary ?: it.title, it.verification, it.impact, it.tickers, it.warning != null) }
-        val snap = WidgetSnapshot(System.currentTimeMillis(), sum(AssetKind.STOCK), sum(AssetKind.FUND), assetsSnap, news, s.sharpMovePct)
+        val briefs = com.javier.finanzas.domain.Briefs.build(all, backend, s.sharpMovePct)
+            .filter { it.notable }.take(8)
+            .map { BriefSnap(it.assetId, it.isFund, it.title, it.changePct, it.hasWarning) }
+        val snap = WidgetSnapshot(System.currentTimeMillis(), sum(AssetKind.STOCK), sum(AssetKind.FUND), assetsSnap, news, s.sharpMovePct, briefs)
         snapFile.writeText(BackendJson.encodeToString(WidgetSnapshot.serializer(), snap))
         return snap
     }

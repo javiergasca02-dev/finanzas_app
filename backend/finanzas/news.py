@@ -165,7 +165,12 @@ def finnhub_news(symbol: str) -> list[dict]:
         return []
 
 
-def gather(stocks: list[dict], entornos: dict, general_queries: list[str], full: bool = True) -> list[dict]:
+def _short(name: str) -> str:
+    return re.sub(r"\b(inc|corp|corporation|co|ltd|plc|sa|s\.a\.|ag|nv|holdings?|group|class [a-c])\b\.?", "", name, flags=re.I).strip(" ,.")
+
+
+def gather(stocks: list[dict], entornos: dict, general_queries: list[str], full: bool = True,
+           drivers: list[dict] | None = None) -> list[dict]:
     """stocks: [{symbol, name, important}] ; entornos: {symbol: {...}}"""
     items: list[dict] = []
     for s in stocks:
@@ -198,6 +203,13 @@ def gather(stocks: list[dict], entornos: dict, general_queries: list[str], full:
         if regs or kws:
             q = " OR ".join(f'"{x}"' for x in regs + kws)
             items += google_news(f"({q})", "entorno:regulacion", sym)
+    # empresas que más están moviendo tus fondos hoy (p. ej. las que más pesan en la caída del S&P 500)
+    for d in drivers or []:
+        sym, short = d["symbol"], _short(d.get("name") or d["symbol"])
+        for it in yahoo_news(sym) + google_news(f'"{short}" stock OR shares', "fondo", sym):
+            it["origin"] = "fondo"
+            it["hint"] = sym
+            items.append(it)
     for q in general_queries:
         items += google_news(q, "macro", None)
     # filtrar antigüedad (48h)
@@ -368,6 +380,24 @@ def heuristic(c: dict) -> None:
     c["why_es"] = "Clasificación automática por palabras clave (no había IA disponible en este momento)."
     c["classified_by"] = "heuristica"
     finalize(c)
+
+
+IMPACT_W = {"alto": 3.0, "medio": 2.0, "bajo": 1.0}
+VERIF_W = {"oficial": 1.0, "confirmado": 1.0, "una_fuente": 0.7, "rumor": 0.5}
+REL_W = {"directa": 1.0, "indirecta": 0.6, "ninguna": 0.15}
+
+
+def score(c: dict) -> float:
+    """Importancia de 0 a ~3: impacto × fiabilidad × relación × actualidad × fuerza del sentimiento."""
+    try:
+        age_h = max(0.0, (datetime.now(timezone.utc) - datetime.fromisoformat(c["published"])).total_seconds() / 3600)
+    except Exception:  # noqa: BLE001
+        age_h = 24
+    rec = 0.5 ** (age_h / 18)
+    sent = 0.6 + 0.4 * min(1.0, abs(float(c.get("sentiment") or 0)))
+    srcs = 1 + min(0.3, 0.06 * (len(c.get("sources") or []) - 1))
+    return round(IMPACT_W.get(c.get("impact"), 1) * VERIF_W.get(c.get("verification"), 0.6)
+                 * REL_W.get(c.get("relation"), 0.6) * rec * sent * srcs, 3)
 
 
 def finalize(c: dict) -> None:

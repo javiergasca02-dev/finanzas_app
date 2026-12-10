@@ -83,7 +83,7 @@ import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssetDetailScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: () -> Unit, onEdit: (Long) -> Unit) {
     val assets by vm.assets.collectAsState()
     val positions by vm.positions.collectAsState()
     val backend by vm.backend.collectAsState()
@@ -94,8 +94,12 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: (L
     }
     val pos = positions.firstOrNull { it.asset.id == id }
     val b = backend?.assets?.get(asset.backendSymbol)
+    val brief = remember(pos, backend, settings.sharpMovePct) {
+        pos?.let { com.javier.finanzas.domain.Briefs.build(listOf(it), backend, settings.sharpMovePct).firstOrNull() }
+    }
+    val nameFor: (String) -> String = { t -> assets.firstOrNull { it.backendSymbol == t }?.name ?: t }
     val tabs = if (asset.isFund) listOf("Resumen", "Hoy", "Compras") else listOf("Resumen", "Análisis", "Noticias", "Entorno", "Compras")
-    var tab by rememberSaveable(id) { mutableIntStateOf(0) }
+    var tab by rememberSaveable(id) { mutableIntStateOf(initialTab) }
 
     Scaffold(topBar = {
         TopAppBar(
@@ -118,12 +122,22 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: (L
             }
             val name = tabs[tab]
             when (name) {
-                "Resumen" -> resumenTab(asset, pos, b, settings.defaultThresholdPct, settings.maxLossAlertPct, onAnalysis = { tab = 1 })
+                "Resumen" -> {
+                    if (!asset.isFund && brief != null && backend != null) item {
+                        Text("Hoy", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                        com.javier.finanzas.ui.components.BriefCard(brief, nameFor, initiallyOpen = true, showHeader = false,
+                            onOpenDetail = if (brief.news.size > 3) ({ tab = 2 }) else null)
+                    }
+                    resumenTab(asset, pos, b, settings.defaultThresholdPct, settings.maxLossAlertPct, onAnalysis = { tab = 1 })
+                }
                 "Análisis" -> analysisTab(b, asset)
-                "Noticias" -> newsTab(backend?.news.orEmpty().filter { asset.backendSymbol in it.tickers }, assets)
+                "Noticias" -> newsTab(backend?.news.orEmpty().filter { asset.backendSymbol in it.tickers }.sortedByDescending { it.score }, assets)
                 "Entorno" -> item { EntornoTab(vm, asset, b) }
                 "Compras" -> item { LotsTab(vm, asset, pos, settings.defaultThresholdPct, onDeleted = onBack) }
-                "Hoy" -> fundTodayTab(backend?.funds?.get(asset.id.toString()))
+                "Hoy" -> {
+                    if (brief != null) item { com.javier.finanzas.ui.components.BriefCard(brief, nameFor, initiallyOpen = true, showHeader = false) }
+                    fundTodayTab(backend?.funds?.get(asset.id.toString()), backend?.news.orEmpty().associateBy { it.id }, nameFor)
+                }
             }
             item { Disclaimer() }
         }
@@ -438,14 +452,17 @@ private fun LazyListScope.newsTab(news: List<com.javier.finanzas.data.BNews>, as
     }
 }
 
-private fun LazyListScope.fundTodayTab(f: com.javier.finanzas.data.BFundOut?) {
+private fun LazyListScope.fundTodayTab(
+    f: com.javier.finanzas.data.BFundOut?,
+    newsById: Map<String, com.javier.finanzas.data.BNews>,
+    nameFor: (String) -> String,
+) {
     if (f == null) {
         item { SectionCard { Text("La explicación diaria aparecerá tras la próxima ejecución del servidor.", color = Muted) } }
         return
     }
     item {
-        SectionCard("¿Por qué se ha movido hoy? (${f.sessionDate ?: ""})") {
-            f.explanation?.let { Text(it, style = MaterialTheme.typography.bodyMedium); Gap() }
+        SectionCard("Cifras del día (${f.sessionDate ?: ""})") {
             KV("Estimación del fondo en €", pct(f.estimatedChangePct), pctColor(f.estimatedChangePct))
             KV("Índice (${f.proxy})", pct(f.indexChangePct), pctColor(f.indexChangePct))
             f.fxEffectPts?.let { KV("Efecto euro/dólar", "%+.2f pts".format(it), pctColor(it), hint = "Si el dólar baja frente al euro, el fondo en euros baja") }
@@ -461,6 +478,17 @@ private fun LazyListScope.fundTodayTab(f: com.javier.finanzas.data.BFundOut?) {
             Text("En contra", color = Down, fontWeight = FontWeight.SemiBold)
             f.contributorsNeg.forEach { ContribRow(it, maxAbs) }
             f.restPts?.let { Gap(4); Text("Resto del índice: %+.2f pts".format(it), style = MaterialTheme.typography.labelSmall, color = Muted) }
+        }
+    }
+    val withNews = (f.contributorsNeg + f.contributorsPos).sortedByDescending { abs(it.contributionPts ?: 0.0) }
+        .mapNotNull { c -> f.driversNews[c.symbol]?.mapNotNull { newsById[it] }?.takeIf { it.isNotEmpty() }?.let { c to it } }
+    if (withNews.isNotEmpty()) item {
+        SectionCard("Por qué se mueven esas empresas") {
+            withNews.forEach { (c, ns) ->
+                Expandable("${c.name} ${pct(c.returnPct)} · ${ns.size} noticia${if (ns.size > 1) "s" else ""}") {
+                    ns.forEach { n -> com.javier.finanzas.ui.components.NewsCard(n, nameFor) }
+                }
+            }
         }
     }
     if (f.sectors.isNotEmpty()) item {
