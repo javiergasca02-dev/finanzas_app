@@ -1,19 +1,14 @@
-import os, requests
-t = os.environ["GITHUB_TOKEN"]
-body = {"model": "openai/gpt-4.1-mini", "messages": [{"role": "user", "content": "di hola"}], "max_tokens": 20}
-variants = {
-  "json-accept": {"Authorization": f"Bearer {t}", "Accept": "application/json", "Content-Type": "application/json"},
-  "no-accept": {"Authorization": f"Bearer {t}", "Content-Type": "application/json"},
-  "gh-accept": {"Authorization": f"Bearer {t}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"},
-}
-for name, h in variants.items():
-    for url in ["https://models.github.ai/inference/chat/completions", "https://models.inference.ai.azure.com/chat/completions"]:
-        b = dict(body)
-        if "azure" in url: b["model"] = "gpt-4o-mini"
-        try:
-            r = requests.post(url, headers=h, json=b, timeout=60)
-            print("CHAT", name, url.split('/')[2], r.status_code, r.headers.get("content-type"), repr(r.text[:250]))
-        except Exception as e:
-            print("CHAT", name, url, "EXC", e)
-r = requests.get("https://models.github.ai/catalog/models", headers={"Authorization": f"Bearer {t}", "Accept": "application/json"}, timeout=30)
-print("CATALOG2", r.status_code, r.headers.get("content-type"), repr(r.text[:300]))
+import requests
+body = {"model": "openai", "messages": [{"role": "user", "content": "Responde solo: hola"}], "max_tokens": 20}
+for url in ["https://text.pollinations.ai/openai", "https://text.pollinations.ai/openai/chat/completions",
+            "https://gen.pollinations.ai/v1/chat/completions", "https://text.pollinations.ai/v1/chat/completions"]:
+    try:
+        r = requests.post(url, json=body, timeout=60, headers={"Content-Type": "application/json"})
+        print("POLL", url, r.status_code, r.headers.get("content-type"), repr(r.text[:250]))
+    except Exception as e:
+        print("POLL", url, "EXC", e)
+try:
+    r = requests.get("https://text.pollinations.ai/models", timeout=30)
+    print("POLLMODELS", r.status_code, repr(r.text[:400]))
+except Exception as e:
+    print("POLLMODELS EXC", e)
