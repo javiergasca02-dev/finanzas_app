@@ -313,6 +313,7 @@ def classify(clusters: list[dict], portfolio: list[dict], entornos: dict, llm: L
             '"es_rumor": true/false (lenguaje especulativo, fuentes anónimas, sin confirmar), '
             '"figuras": [personas públicas relevantes citadas], '
             '"resumen_es": "1-2 frases en español", '
+            '"corto_es": "qué ha pasado en 5 palabras como mucho, sin el nombre de la empresa (p. ej. \"Sube por acuerdo con Arabia\")", '
             '"por_que_es": "por qué afecta (o no) a cada ticker, mencionando la cadena causal si es indirecta"}. '
             "Si la noticia no tiene relación real con ninguna acción, usa relacion \"ninguna\" e impacto \"bajo\"."
         )
@@ -341,6 +342,7 @@ def classify(clusters: list[dict], portfolio: list[dict], entornos: dict, llm: L
             c["impact"] = r.get("impacto", "bajo")
             c["figures"] = r.get("figuras") or []
             c["summary_es"] = r.get("resumen_es") or c["title"]
+            c["short_es"] = " ".join(str(r.get("corto_es") or "").split()[:5])
             c["why_es"] = r.get("por_que_es") or ""
             c["classified_by"] = who
             if r.get("es_rumor") and c["verification"] in ("una_fuente", "confirmado"):
