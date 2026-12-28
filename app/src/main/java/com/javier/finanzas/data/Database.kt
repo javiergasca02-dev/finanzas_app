@@ -24,6 +24,10 @@ object AssetKind {
 object Role {
     const val HOLDING = "cartera"
     const val FAVORITE = "favorito"
+
+    /** Búsqueda puntual: se analiza y desaparece sola a los [LOOKUP_DAYS] días. */
+    const val LOOKUP = "consulta"
+    const val LOOKUP_DAYS = 2
 }
 
 /**
@@ -56,6 +60,11 @@ data class AssetEntity(
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val backendSymbol: String get() = analysisSymbol?.takeIf { it.isNotBlank() } ?: symbol
+    val isLookup: Boolean get() = role == Role.LOOKUP
+    val lookupMsLeft: Long get() = createdAt + Role.LOOKUP_DAYS * 86_400_000L - System.currentTimeMillis()
+
+    /** Consulta caducada: ya no se muestra en Inicio ni se analiza. */
+    val lookupExpired: Boolean get() = isLookup && lookupMsLeft <= 0
     val isFund: Boolean get() = kind == AssetKind.FUND
 }
 

@@ -6,19 +6,21 @@ App Android personal para seguir una cartera de **acciones (Trade Republic)** y 
 
 ## Qué hace
 
-| Parte | Qué incluye |
+| Pantalla | Qué ves |
 |---|---|
-| **Cartera** | Acciones, fondos y total por separado. Valor, rentabilidad, evolución del día (con pre-market y after-hours), composición. Precios convertidos a euros. |
-| **Ficha de cada acción** | Gráfico con soportes, resistencias, líneas de tendencia, medias y tu precio medio. Pestañas *Resumen*, *Análisis*, *Noticias*, *Entorno* y *Compras*. |
-| **Análisis** | Señal combinada (45% técnico, 35% fundamentales, 20% noticias) con motivos a favor y en contra, análisis técnico con método explicado, patrones identificados *y descartados con el porqué*, PER, PER futuro, PEG, consenso de analistas y explicación redactada por IA. |
-| **Tu regla de venta** | Beneficio mínimo para vender (X%), ajustable por acción. Si el modelo dice "vender" pero no llegas a tu X%, la app dice "mantener (tu regla)" y avisa si los datos se deterioran. |
-| **Noticias** | Google News, Yahoo Finance, SEC (hechos relevantes oficiales) y opcionalmente Finnhub. Se agrupan por historia y se verifican: 🏛 oficial · ✅ confirmado por varios medios fiables · ❔ una fuente · ⚠️ rumor. Las de alto impacto sin confirmar llevan aviso. |
-| **Entorno** | Para cada empresa: clientes, proveedores, materias primas, competidores, reguladores y figuras públicas (p. ej. NVIDIA → TSMC, Microsoft, AMD, controles de exportación, Trump, Secretario de Comercio…). Lo propone la IA y tú lo editas. Se buscan noticias de todo ese entorno. |
-| **Fondos** | Evolución del valor liquidativo, estimación durante el día y explicación diaria: qué empresas del índice han empujado más (peso × variación), efecto euro/dólar y contexto. |
-| **Noche y apertura** | After-hours y pre-market de EE. UU., futuros, noticias de la noche y resumen matinal (días laborables, 6:00–11:00). |
-| **Widgets** | Cartera de acciones · Fondos · Acción concreta (con soportes) · Noticias. |
-| **Alertas** | Movimientos bruscos, noticias de alto impacto, pérdida de soportes o superación de resistencias, patrones de alta confianza, resultados al día siguiente y resumen matinal. |
-| **Fiscalidad** | Simulador "si vendo hoy" con FIFO y escala del ahorro del IRPF. |
+| **Inicio** | Cuánto tienes, cuánto ganas hoy y en total, qué ha pasado y por qué, citas de la semana, tus fondos y acciones y las favoritas. El ojo oculta las cantidades. |
+| **Buscador** | Busca cualquier acción y pulsa *Analizar*. Queda en *Consultas recientes* 2 días y luego se quita sola (sigue en el historial del buscador). |
+| **Cartera → Reparto** | Sectores, posiciones y países (mirando también dentro de los fondos), avisos de concentración y quién gana o pierde. |
+| **Cartera → Evolución** | Valor frente a lo invertido y frente a haberlo metido todo en el S&P 500, con cada compra y venta marcada. |
+| **Cartera → Historial** | Ganado en cada valor en € y % (cobrado y sin vender) y todas las compras y ventas. |
+| **Semana** | Resultados de tus empresas, favoritas y las que más pesan en tu fondo; dividendos; Fed y BCE; empleo e inflación; festivos. |
+| **Noticias** | Resumen por fondo y acción, y lista por importancia. Caducan solas: 36 h las de impacto bajo, 3 días las medias, 5 las altas (en Ajustes puedes acortarlo). |
+| **Ficha de una acción** | En pocas palabras, tu posición, próximas citas y qué opinan los analistas. *Análisis a fondo* añade gráfico técnico, señales, entorno y ratios. |
+| **Antes de comprar** | Seis notas (precio, crecimiento, solidez, analistas, momento, estabilidad), avisos, y cómo quedaría tu cartera con la cantidad que elijas. |
+| **Widgets** | Cartera, fondos, acción concreta, novedades y *Esta semana*. |
+
+### Cómo se valora a los analistas
+Suelen ser optimistas, así que la nota solo sube si destacan sobre lo habitual, hay margen de precio y su opinión no empeora. Si las firmas que han revisado su objetivo en los últimos 60 días dicen algo distinto del objetivo medio, se usa el de ellas. La *fiabilidad* baja si hay pocos analistas o están muy en desacuerdo.
 
 ## Cómo funciona (todo gratis)
 
@@ -85,7 +87,7 @@ En **Ajustes → Servidor**: usuario `javiergasca02-dev`, repositorio `finanzas_
 ## Límites a tener en cuenta
 - Android solo deja actualizar en segundo plano cada **15 min**. La **sesión activa** (Ajustes) actualiza cada 1–5 min en horario de mercado, con una notificación fija y más consumo de batería.
 - Los precios vienen de Yahoo Finance (gratuito, puede tener ~15 min de retraso en algunos mercados). La sesión nocturna 24 h de EE. UU. no está en fuentes gratuitas; sí el pre-market, el after-hours y los futuros.
-- GitHub puede retrasar unos minutos las ejecuciones programadas, y las desactiva si el repositorio pasa 60 días sin actividad (se reactivan en la pestaña Actions).
+- GitHub ejecuta el horario programado solo unas 5 veces al día. Por eso la app, con el token puesto, lanza el análisis cuando tiene más de 1 h en horario de mercado (8 h el resto). GitHub desactiva el horario si el repositorio pasa 60 días sin actividad (se reactivan en la pestaña Actions).
 - Los fondos publican el valor liquidativo con un día de retraso: durante el día se muestra una **estimación** con un ETF que replica el mismo índice.
 
 ## Estructura
@@ -97,6 +99,8 @@ app/                    App Android (Kotlin, Jetpack Compose, Room, Glance, Work
   widget/               Widgets
   work/                 Actualización periódica, notificaciones, sesión activa
 backend/finanzas/       Análisis (Python) que corre en GitHub Actions
+  agenda.py             Citas de los próximos días
+  analysts.py           Opinión de analistas y notas de «antes de comprar»
   technical.py          Soportes, tendencias, patrones con explicación
   news.py               Noticias: recogida, agrupación, verificación, clasificación
   llm.py                Cadena de IAs gratuitas con relevo

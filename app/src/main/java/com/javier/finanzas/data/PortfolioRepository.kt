@@ -40,6 +40,12 @@ data class Summary(
     fun weight(p: Position) = if (value > 0) p.value / value * 100 else 0.0
 }
 
+data class Evolution(
+    val value: List<PricePoint> = emptyList(),
+    val invested: List<PricePoint> = emptyList(),
+    val index: List<PricePoint> = emptyList(),
+)
+
 data class PortfolioSeries(val points: List<PricePoint>, val baseline: Double?, val estimated: Boolean)
 
 // ------------------------------------------------------------ instantánea para widgets
@@ -66,6 +72,9 @@ data class NewsSnap(val title: String, val verification: String, val impact: Str
 data class BriefSnap(val assetId: Long, val isFund: Boolean, val title: String, val changePct: Double?, val warning: Boolean)
 
 @Serializable
+data class EventSnap(val date: String, val time: String?, val title: String, val type: String, val mine: Boolean)
+
+@Serializable
 data class WidgetSnapshot(
     val updatedAt: Long = 0,
     val stocks: SummarySnap? = null,
@@ -74,6 +83,7 @@ data class WidgetSnapshot(
     val news: List<NewsSnap> = emptyList(),
     val sharpPct: Double = 3.0,
     val briefs: List<BriefSnap> = emptyList(),
+    val events: List<EventSnap> = emptyList(),
 )
 
 class PortfolioRepository(
@@ -85,7 +95,7 @@ class PortfolioRepository(
     private val snapFile = File(ctx.filesDir, "widget_snapshot.json")
 
     suspend fun positions(kind: String? = null, force: Boolean = false): List<Position> = coroutineScope {
-        val assets = db.assets().all().filter { kind == null || it.kind == kind }
+        val assets = db.assets().all().filter { (kind == null || it.kind == kind) && !it.lookupExpired }
         val lots = db.lots().all().groupBy { it.assetId }
         assets.map { a ->
             async {
@@ -148,6 +158,25 @@ class PortfolioRepository(
         PortfolioSeries(out, baseline, estimated)
     }
 
+    /** Valor de la cartera, dinero puesto y «qué tendría si todo hubiera ido al S&P 500», desde la primera compra. */
+    suspend fun evolution(positions: List<Position>, months: Int?): Evolution = coroutineScope {
+        val lots = positions.flatMap { it.lots }
+        val firstDay = lots.minOfOrNull { it.epochDay } ?: return@coroutineScope Evolution()
+        val today = Finance.today().toEpochDay()
+        val fromDay = maxOf(firstDay, if (months != null) today - months * 30L else firstDay)
+        val range = if (today - fromDay > 360) ChartRange.Y5 else ChartRange.Y1
+        val value = series(positions, range).points.filter { it.t / 86400 >= fromDay }
+        if (value.size < 2) return@coroutineScope Evolution()
+        val byAsset = positions.map { it.lots }
+        val invested = value.map { p -> PricePoint(p.t, byAsset.sumOf { Finance.costAt(it, p.t) }) }
+        val index = runCatching {
+            val s = market.seriesEur("SXR8.DE", range).points
+            if (s.isEmpty() || s.first().t / 86400 > firstDay + 10) null
+            else value.map { p -> PricePoint(p.t, Finance.unitsIfIndex(lots, s, p.t) * Finance.priceAt(s, p.t)) }
+        }.getOrNull().orEmpty()
+        Evolution(value, invested, index)
+    }
+
     // ------------------------------------------------------------ instantánea
     fun readSnapshot(): WidgetSnapshot = try {
         if (snapFile.exists()) BackendJson.decodeFromString(WidgetSnapshot.serializer(), snapFile.readText()) else WidgetSnapshot()
@@ -171,7 +200,7 @@ class PortfolioRepository(
                 ser?.estimated ?: false,
             )
         }
-        val assetsSnap = all.filter { !it.asset.isFund }.map { p ->
+        val assetsSnap = all.filter { !it.asset.isFund && !it.asset.isLookup }.map { p ->
             val ser = runCatching { market.seriesEur(p.asset.symbol, ChartRange.D1) }.getOrNull()
             val b = backend?.assets?.get(p.asset.backendSymbol)
             val fx = p.quote?.fxNow ?: 1.0
@@ -193,8 +222,8 @@ class PortfolioRepository(
                 rec.title, rec.tone.name, note,
             )
         }
-        val mySyms = all.map { it.asset.backendSymbol }.toSet()
-        val news = backend?.news.orEmpty()
+        val mySyms = all.filter { !it.asset.isLookup }.map { it.asset.backendSymbol }.toSet()
+        val news = com.javier.finanzas.domain.Insights.freshNews(backend, s.newsMaxDays)
             .filter { it.tickers.any { t -> t in mySyms } && it.impact in setOf("alto", "medio") }
             .sortedByDescending { it.score }
             .take(8)
@@ -202,7 +231,8 @@ class PortfolioRepository(
         val briefs = com.javier.finanzas.domain.Briefs.build(all, backend, s.sharpMovePct)
             .filter { it.notable }.take(8)
             .map { BriefSnap(it.assetId, it.isFund, it.title, it.changePct, it.hasWarning) }
-        val snap = WidgetSnapshot(System.currentTimeMillis(), sum(AssetKind.STOCK), sum(AssetKind.FUND), assetsSnap, news, s.sharpMovePct, briefs)
+        val snap = WidgetSnapshot(System.currentTimeMillis(), sum(AssetKind.STOCK), sum(AssetKind.FUND), assetsSnap, news, s.sharpMovePct, briefs,
+            com.javier.finanzas.domain.Insights.week(backend, 7).filter { it.role != "consulta" }.take(8).map { EventSnap(it.date, it.time, it.title, it.type, it.role == "cartera") })
         snapFile.writeText(BackendJson.encodeToString(WidgetSnapshot.serializer(), snap))
         return snap
     }

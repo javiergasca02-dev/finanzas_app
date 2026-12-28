@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -80,7 +81,7 @@ class BackendClient(
     fun buildConfig(assets: List<AssetEntity>, defaultThreshold: Double): JsonObject = buildJsonObject {
         put("version", 1)
         putJsonArray("stocks") {
-            assets.filter { !it.isFund }.distinctBy { it.backendSymbol }.forEach { a ->
+            assets.filter { !it.isFund && !it.lookupExpired }.sortedBy { it.isLookup }.distinctBy { it.backendSymbol }.forEach { a ->
                 add(buildJsonObject {
                     put("symbol", a.backendSymbol)
                     put("name", a.name)
@@ -156,11 +157,31 @@ class BackendClient(
     }
 
     /** Lanza el análisis en GitHub Actions ahora mismo. */
-    suspend fun triggerRun(): Unit = withContext(Dispatchers.IO) {
+    suspend fun triggerRun(quick: Boolean = false): Unit = withContext(Dispatchers.IO) {
         if (!settings.current.canWriteGithub) throw IOException("Falta el token de GitHub en Ajustes")
-        val body = buildJsonObject { put("ref", "main") }.toString()
+        val body = buildJsonObject {
+            put("ref", "main")
+            if (quick) putJsonObject("inputs") { put("modo", "rapido") }
+        }.toString()
         val (c, b) = call(gh("/actions/workflows/backend.yml/dispatches").post(body.toRequestBody(jsonType)).build())
         if (c !in 200..299) throw IOException("No se pudo lanzar el análisis ($c): ${b.take(120)}")
+    }
+
+    /**
+     * GitHub apenas ejecuta el horario programado (unas 5 veces al día), así que la app lanza el análisis
+     * cuando el último está anticuado: más de 1 h en horario de mercado, más de 8 h el resto del tiempo.
+     */
+    suspend fun triggerIfStale(out: BackendOutput?): Boolean {
+        if (!settings.current.canWriteGithub) return false
+        val now = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Madrid"))
+        val market = now.dayOfWeek.value <= 5 && now.hour in 8..22
+        val maxAge = if (market) 60L else 8 * 60L
+        val age = out?.generatedAt?.let {
+            runCatching { java.time.Duration.between(java.time.OffsetDateTime.parse(it), now.toOffsetDateTime()).toMinutes() }.getOrNull()
+        } ?: Long.MAX_VALUE
+        if (age < maxAge || System.currentTimeMillis() - settings.lastAutoTrigger < 40 * 60_000L) return false
+        settings.lastAutoTrigger = System.currentTimeMillis()
+        return runCatching { triggerRun() }.isSuccess
     }
 
     /** Comprueba token, repo y rama data. Devuelve un texto de diagnóstico. */

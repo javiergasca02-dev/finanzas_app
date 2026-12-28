@@ -389,6 +389,15 @@ VERIF_W = {"oficial": 1.0, "confirmado": 1.0, "una_fuente": 0.7, "rumor": 0.5}
 REL_W = {"directa": 1.0, "indirecta": 0.6, "ninguna": 0.15}
 
 
+MAX_AGE_H = {"alto": 5 * 24, "medio": 3 * 24, "bajo": 36}
+
+
+def expired(c: dict) -> bool:
+    """Una noticia de impacto bajo dura 36 h; una media, 3 días; una alta, 5 días."""
+    age = datetime.now(timezone.utc) - datetime.fromisoformat(c["published"])
+    return age > timedelta(hours=MAX_AGE_H.get(c.get("impact"), 36))
+
+
 def score(c: dict) -> float:
     """Importancia de 0 a ~3: impacto × fiabilidad × relación × actualidad × fuerza del sentimiento."""
     try:

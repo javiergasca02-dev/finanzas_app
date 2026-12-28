@@ -12,7 +12,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from finanzas import crypto, funds, llm, main, market, news  # noqa: E402
+from finanzas import agenda, analysts, crypto, funds, llm, main, market, news  # noqa: E402
 
 
 def fake_history(symbol, period="1y", interval="1d", prepost=False):
@@ -85,6 +85,14 @@ def test_end_to_end(monkeypatch=None):
     funds._returns = lambda syms: {"NVDA": 0.03, "AAPL": -0.01}
     funds.history = fake_history
     main.LLMChain = FakeLLM
+    funds.etf_sectors = lambda etf: {"Tecnología": 34.0, "Finanzas": 13.0}
+    soon = str(agenda._today() + __import__("datetime").timedelta(days=3))
+    agenda.company_events = lambda sym: {"earnings": soon, "earnings_time": "22:20", "eps": 0.84, "revenue": 54e9, "currency": "USD", "estimate": False}
+    agenda._forexfactory = lambda: []
+    agenda._yahoo_macro = lambda: []
+    analysts.fetch = lambda sym: {"counts": {"strongBuy": 10, "buy": 40, "hold": 6, "sell": 1, "strongSell": 0},
+                                  "previous": {"strongBuy": 8, "buy": 36, "hold": 12, "sell": 1, "strongSell": 0},
+                                  "changes": [{"date": soon, "firm": "X", "grade": "Comprar", "action": "mejora", "target": 250, "prior_target": 200}]}
     cfg = {"stocks": [{"symbol": "NVDA", "name": "NVIDIA", "role": "cartera", "important": True},
                       {"symbol": "AMD", "name": "AMD", "role": "favorito"}],
            "funds": [{"id": "f1", "name": "Fondo S&P 500", "symbol": "0PTEST", "proxy": "SP500"}]}
@@ -104,13 +112,38 @@ def test_end_to_end(monkeypatch=None):
     drv = [n for n in out["news"] if "iPhone" in n["title"]]
     assert drv and "f1" in drv[0]["funds"], drv
     assert "AAPL" in out["funds"]["f1"]["drivers_news"]
+    res = [e for e in out["agenda"] if e["type"] == "resultados"]
+    assert {e["ticker"] for e in res} == {"NVDA", "AMD", "AAPL"} and [e for e in res if e["ticker"] == "AAPL"][0]["role"] == "fondo"
+    assert out["week"]["texto"] and out["funds"]["f1"]["sector_weights"]["Tecnología"] == 34.0
+    an = out["assets"]["NVDA"]["analysts"]
+    assert an["n"] == 57 and 0 <= an["score"] <= 100 and an["trend_pts"] > 0
+    assert len(out["assets"]["NVDA"]["scorecard"]) >= 4 and all(0 <= x["score"] <= 100 for x in out["assets"]["NVDA"]["scorecard"])
     env = crypto.encrypt_json(out, "clave de prueba")
     back = crypto.decrypt_json(env, "clave de prueba")
     assert back["assets"]["NVDA"]["symbol"] == "NVDA"
     # segunda ejecución: reutiliza estado y caché
     out2 = main.run(cfg, state)
     assert len(out2["news"]) == len(out["news"])
+    # consulta puntual: solo se añade la nueva y no genera avisos
+    cfg["stocks"].append({"symbol": "PLTR", "name": "Palantir", "role": "consulta"})
+    before = json.dumps(out2["assets"]["NVDA"], default=str)
+    q = main.run_quick(cfg, state, json.loads(json.dumps(out2, default=str)))
+    assert set(q["assets"]) == {"NVDA", "AMD", "PLTR"} and q["assets"]["PLTR"]["analysis"] and q["assets"]["PLTR"]["scorecard"]
+    assert json.dumps(q["assets"]["NVDA"], default=str) == before
+    assert [e for e in q["agenda"] if e["ticker"] == "PLTR"]
+    assert not [x for x in main.build_alerts(q, {}, cfg) if x["ticker"] == "PLTR"]
     print("OK", len(s), "bytes;", len(out["alerts"]), "alertas")
+
+
+def test_news_expiry():
+    from datetime import timedelta
+    old = lambda h, i: {"published": (datetime.now(timezone.utc) - timedelta(hours=h)).isoformat(), "impact": i}  # noqa: E731
+    assert news.expired(old(40, "bajo")) and not news.expired(old(40, "medio"))
+    assert news.expired(old(80, "medio")) and not news.expired(old(80, "alto")) and news.expired(old(130, "alto"))
+    # sin datos o con beneficios negativos no debe fallar
+    assert analysts.assess({"counts": None}, {}, 10) is None
+    analysts.scorecard({"pe": None, "forward_pe": -4}, None, None)
+    print("OK caducidad")
 
 
 def test_llm_fallback():
@@ -154,4 +187,5 @@ def test_llm_fallback():
 
 if __name__ == "__main__":
     test_llm_fallback()
+    test_news_expiry()
     test_end_to_end()

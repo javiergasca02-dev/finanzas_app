@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from datetime import datetime, timezone
 
 import pandas as pd
@@ -23,6 +24,23 @@ MARKET_SYMBOLS = [
     ("CL=F", "Petróleo WTI"),
     ("^TNX", "Bono EE. UU. 10 años"),
 ]
+
+
+SECTOR_ES = {
+    "technology": "Tecnología", "financialservices": "Finanzas", "healthcare": "Salud", "consumercyclical": "Consumo cíclico",
+    "consumerdefensive": "Consumo básico", "communicationservices": "Comunicación", "industrials": "Industria", "energy": "Energía",
+    "utilities": "Servicios públicos", "realestate": "Inmobiliario", "basicmaterials": "Materiales",
+}
+COUNTRY_ES = {
+    "United States": "EE. UU.", "Spain": "España", "Germany": "Alemania", "France": "Francia", "Netherlands": "Países Bajos",
+    "United Kingdom": "Reino Unido", "Italy": "Italia", "Switzerland": "Suiza", "Japan": "Japón", "Taiwan": "Taiwán",
+    "South Korea": "Corea del Sur", "Canada": "Canadá", "Ireland": "Irlanda", "Denmark": "Dinamarca", "Sweden": "Suecia",
+    "Belgium": "Bélgica", "Finland": "Finlandia", "Norway": "Noruega", "Brazil": "Brasil", "Luxembourg": "Luxemburgo",
+}
+
+
+def sector_es(s: str | None) -> str | None:
+    return SECTOR_ES.get(re.sub(r"[^a-z]", "", s.lower()), s) if s else None
 
 
 def clean(v):
@@ -85,6 +103,8 @@ def fundamentals(symbol: str, inf: dict | None = None) -> dict:
     out = {
         "name": i.get("longName") or i.get("shortName"),
         "sector": i.get("sector"),
+        "sector_es": sector_es(i.get("sector")),
+        "country": COUNTRY_ES.get(i.get("country"), i.get("country")),
         "industry": i.get("industry"),
         "currency": i.get("currency"),
         "market_cap": clean(i.get("marketCap")),

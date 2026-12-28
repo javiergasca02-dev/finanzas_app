@@ -49,6 +49,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _lastUpdate = MutableStateFlow(0L)
     val lastUpdate = _lastUpdate.asStateFlow()
 
+    /** Mini gráficos del día para la lista de inicio. */
+    private val _sparks = MutableStateFlow<Map<Long, List<Double>>>(emptyMap())
+    val sparks = _sparks.asStateFlow()
+
     private var refreshJob: Job? = null
 
     init {
@@ -66,11 +70,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 _positions.value = c.portfolio.positions(force = force)
                 _lastUpdate.value = System.currentTimeMillis()
+                _sparks.value = loadSparks(_positions.value)
                 if (backend && settings.current.backendConfigured) {
                     runCatching { c.backend.fetch() }
                         .onSuccess { _backend.value = it }
                         .onFailure { _message.value = it.message }
                     syncConfig(silent = true)
+                    if (c.backend.triggerIfStale(_backend.value)) _message.value = "Actualizando el análisis: estará en unos minutos"
                 }
                 runCatching { c.portfolio.buildSnapshot(_backend.value) }
                 runCatching { com.javier.finanzas.widget.Widgets.updateAll(getApplication()) }
@@ -83,6 +89,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private suspend fun loadSparks(ps: List<Position>): Map<Long, List<Double>> = ps.filter { it.held }.mapNotNull { p ->
+        val sym = if (p.asset.isFund) p.asset.proxySymbol ?: "SXR8.DE" else p.asset.symbol
+        runCatching { market.seriesEur(sym, ChartRange.D1).points.map { it.v } }.getOrNull()
+            ?.let { p.asset.id to com.javier.finanzas.data.PortfolioRepository.downsample(it, 36) }
+    }.toMap()
+
+    suspend fun evolution(months: Int?) = c.portfolio.evolution(_positions.value, months)
 
     suspend fun series(positions: List<Position>, range: ChartRange): PortfolioSeries = c.portfolio.series(positions, range)
 
@@ -104,6 +118,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             c.backend.triggerRun()
         }.onSuccess { _message.value = "Análisis lanzado. Tardará unos minutos; luego desliza para actualizar." }
             .onFailure { _message.value = it.message }
+    }
+
+    // ------------------------------------------------------------ buscador puntual
+    /** Símbolos que se están analizando ahora mismo y desde cuándo. */
+    private val _analyzing = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val analyzing = _analyzing.asStateFlow()
+
+    /** Analiza una acción que no tienes. Se guarda como consulta y caduca sola. */
+    fun lookup(symbol: String, name: String, exchange: String?, onReady: (Long) -> Unit) = viewModelScope.launch {
+        val dao = c.db.assets()
+        val old = dao.all().firstOrNull { it.symbol == symbol || it.backendSymbol == symbol }
+        val id = when {
+            old == null -> dao.insert(AssetEntity(symbol = symbol, name = name, exchange = exchange, role = com.javier.finanzas.data.Role.LOOKUP))
+            old.isLookup -> { dao.update(old.copy(createdAt = System.currentTimeMillis())); old.id }
+            else -> old.id
+        }
+        _positions.value = c.portfolio.positions()
+        onReady(id)
+        val sym = old?.backendSymbol ?: symbol
+        if (_backend.value?.assets?.containsKey(sym) == true || _analyzing.value.containsKey(sym)) return@launch
+        if (!settings.current.canWriteGithub) { _message.value = "Para analizar acciones nuevas añade el token de GitHub en Ajustes"; return@launch }
+        _analyzing.value += sym to System.currentTimeMillis()
+        try {
+            c.backend.uploadConfig(c.backend.buildConfig(dao.all(), settings.current.defaultThresholdPct))
+            c.backend.triggerRun(quick = true)
+            repeat(60) { // hasta 15 minutos
+                kotlinx.coroutines.delay(15_000)
+                val out = runCatching { c.backend.fetch() }.getOrNull() ?: return@repeat
+                if (out.assets.containsKey(sym)) {
+                    _backend.value = out
+                    settings.markNotified("lookup-$id-${dao.get(id)?.createdAt}")
+                    _message.value = "Análisis de $name listo"
+                    return@launch
+                }
+            }
+            _message.value = "El análisis de $name está tardando: te avisaré cuando esté"
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _message.value = e.message
+        } finally {
+            _analyzing.value -= sym
+        }
     }
 
     suspend fun diagnose(): String = c.backend.diagnose().also { runCatching { _backend.value = c.backend.cached() } }
@@ -128,7 +185,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         syncConfig(silent = true)
     }
 
-    fun saveLot(l: LotEntity) = viewModelScope.launch { c.db.lots().insert(l); refresh(force = true) }
+    fun saveLot(l: LotEntity) = viewModelScope.launch {
+        c.db.lots().insert(l)
+        // al comprarla deja de ser consulta o favorita: así nunca caduca
+        c.db.assets().get(l.assetId)?.takeIf { it.role != com.javier.finanzas.data.Role.HOLDING && l.type == com.javier.finanzas.data.LotType.BUY }?.let {
+            c.db.assets().update(it.copy(role = com.javier.finanzas.data.Role.HOLDING))
+            syncConfig(silent = true)
+        }
+        refresh(force = true)
+    }
     fun deleteLot(l: LotEntity) = viewModelScope.launch { c.db.lots().delete(l); refresh(force = true) }
 
     fun setEntorno(a: AssetEntity, json: String?) = viewModelScope.launch {

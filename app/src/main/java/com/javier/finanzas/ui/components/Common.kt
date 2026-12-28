@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +59,11 @@ val ES: Locale = Locale("es", "ES")
 private val eurFmt = NumberFormat.getCurrencyInstance(ES)
 
 fun eur(v: Double?): String = v?.let { eurFmt.format(it) } ?: "—"
+/** Euros sin céntimos, para textos y tarjetas pequeñas. */
+fun eur0(v: Double?): String = v?.let { "%,.0f €".format(ES, it) } ?: "—"
+fun eurSigned0(v: Double?): String = v?.let { (if (it >= 0) "+" else "") + eur0(it) } ?: "—"
 fun eurSigned(v: Double?): String = v?.let { (if (it >= 0) "+" else "") + eurFmt.format(it) } ?: "—"
-fun pct(v: Double?, dec: Int = 2): String = v?.let { "%+.${dec}f%%".format(ES, it) } ?: "—"
+fun pct(v: Double?, dec: Int = 2): String = v?.let { "%+.${dec}f\u00a0%%".format(ES, it) } ?: "—"
 fun num(v: Double?, dec: Int = 2): String = v?.let { "%,.${dec}f".format(ES, it) } ?: "—"
 fun pctColor(v: Double?): Color = when { v == null -> Muted; v >= 0 -> Up; else -> Down }
 
@@ -86,14 +91,14 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(22.dp)).then(modifier).fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             if (title != null || trailing != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (title != null) Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     trailing?.invoke(this)
                 }
                 Spacer(Modifier.height(8.dp))
@@ -217,7 +222,7 @@ fun tierEs(t: String) = when (t) {
 
 @Composable
 fun ChipsRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { o -> FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(o) }) }
     }
 }

@@ -49,7 +49,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-private val BG = Color(0xE61A1D24)
+private val BG = Color(0xF00B2B33)
 private val WHITE = ColorProvider(Color.White)
 private val MUTED = ColorProvider(Color(0xFF9AA4B2))
 private val UPC = ColorProvider(Color(0xFF2EBD85))
@@ -67,6 +67,7 @@ object Widgets {
         runCatching { FundsWidget().updateAll(ctx) }
         runCatching { StockWidget().updateAll(ctx) }
         runCatching { NewsWidget().updateAll(ctx) }
+        runCatching { WeekWidget().updateAll(ctx) }
     }
 }
 
@@ -225,6 +226,34 @@ class NewsWidget : GlanceAppWidget() {
     }
 }
 
+class WeekWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Exact
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val snap = context.container.portfolio.readSnapshot()
+        val today = java.time.LocalDate.now()
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("EEE d", Locale("es", "ES"))
+        provideContent {
+            val ctx = LocalContext.current
+            val rows = ((LocalSize.current.height.value - 40) / 34).toInt().coerceIn(1, 8)
+            Column(GlanceModifier.fillMaxSize().background(BG).cornerRadius(18.dp).padding(12.dp).clickable(openApp(ctx, route = "week"))) {
+                Header("ESTA SEMANA", snap.updatedAt)
+                Spacer(GlanceModifier.height(4.dp))
+                val evs = snap.events.filter { it.date >= today.toString() }
+                if (evs.isEmpty()) Text("Nada importante previsto", style = TextStyle(color = MUTED, fontSize = 12.sp))
+                evs.take(rows).forEach { e ->
+                    val d = java.time.LocalDate.parse(e.date)
+                    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (d == today) "hoy" else d.format(fmt), style = TextStyle(color = if (e.mine) UPC else WARN, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                            modifier = GlanceModifier.width(52.dp))
+                        Text(e.title + (e.time?.let { " · $it" } ?: ""), maxLines = 2, style = TextStyle(color = WHITE, fontSize = 12.sp), modifier = GlanceModifier.defaultWeight())
+                    }
+                }
+            }
+        }
+    }
+}
+
+class WeekWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = WeekWidget() }
 class PortfolioWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = PortfolioWidget() }
 class FundsWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = FundsWidget() }
 class StockWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = StockWidget() }

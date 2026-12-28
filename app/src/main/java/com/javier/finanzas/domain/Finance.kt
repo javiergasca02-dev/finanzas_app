@@ -45,6 +45,47 @@ object Finance {
         return lots.filter { it.epochDay <= day }.sumOf { if (it.type == LotType.BUY) it.quantity else -it.quantity }
     }
 
+    /** Una venta con lo que se ganó en ella (coste FIFO). */
+    data class Sale(val lot: LotEntity, val cost: Double, val gain: Double) {
+        val pct: Double get() = if (cost > 0) gain / cost * 100 else 0.0
+    }
+
+    fun sales(lots: List<LotEntity>): List<Sale> {
+        val sorted = lots.sortedWith(compareBy({ it.epochDay }, { it.id }))
+        val out = mutableListOf<Sale>()
+        for ((i, l) in sorted.withIndex()) {
+            if (l.type != LotType.SELL) continue
+            val before = fifo(sorted.subList(0, i))
+            val after = fifo(sorted.subList(0, i + 1))
+            out += Sale(l, before.cost - after.cost, after.realizedEur - before.realizedEur)
+        }
+        return out
+    }
+
+    private fun dayOf(epochSec: Long) =
+        java.time.Instant.ofEpochSecond(epochSec).atZone(ZoneId.of("Europe/Madrid")).toLocalDate().toEpochDay()
+
+    /** Dinero invertido (coste de lo que tenías) en un instante. */
+    fun costAt(lots: List<LotEntity>, epochSec: Long): Double {
+        val day = dayOf(epochSec)
+        return fifo(lots.filter { it.epochDay <= day }).cost
+    }
+
+    fun priceAt(series: List<com.javier.finanzas.data.PricePoint>, t: Long): Double =
+        (series.lastOrNull { it.t <= t } ?: series.first()).v
+
+    /** Participaciones de un índice si cada compra (y venta) se hubiera hecho en él por el mismo importe. */
+    fun unitsIfIndex(lots: List<LotEntity>, index: List<com.javier.finanzas.data.PricePoint>, t: Long): Double {
+        val day = dayOf(t)
+        var units = 0.0
+        for (l in lots.filter { it.epochDay <= day }.sortedBy { it.epochDay }) {
+            val price = priceAt(index, l.epochDay * 86400 + 72_000)
+            val eur = l.quantity * l.priceEur
+            units += if (l.type == LotType.BUY) (eur + l.feesEur) / price else -(eur - l.feesEur) / price
+        }
+        return units.coerceAtLeast(0.0)
+    }
+
     // ----------------------------------------------------------------- fiscalidad
     /** Escala del ahorro (IRPF, territorio común). Editable si cambia la ley. */
     val SAVINGS_BRACKETS = listOf(

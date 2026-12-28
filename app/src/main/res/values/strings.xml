@@ -8,4 +8,6 @@
     <string name="widget_funds_desc">Evolución de tus fondos</string>
     <string name="widget_stock_desc">Una acción con su gráfico, soportes y señal</string>
     <string name="widget_news_desc">Qué ha pasado hoy en tus fondos y acciones, por orden de importancia</string>
+    <string name="widget_week">Esta semana</string>
+    <string name="widget_week_desc">Resultados y citas de los próximos días</string>
 </resources>

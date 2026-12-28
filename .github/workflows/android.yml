@@ -38,7 +38,7 @@ jobs:
       - name: Versión
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="1.0.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="2.0.${GITHUB_RUN_NUMBER}"; fi
           echo "name=$V" >> "$GITHUB_OUTPUT"
       - name: Compilar
         env:
@@ -46,7 +46,7 @@ jobs:
           VERSION_NAME: ${{ steps.ver.outputs.name }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace --no-daemon
+          ./gradlew testDebugUnitTest assembleRelease --stacktrace --no-daemon
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk "dist/finanzas-${{ steps.ver.outputs.name }}.apk"
       - uses: actions/upload-artifact@v4

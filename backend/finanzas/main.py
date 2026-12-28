@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import agenda, analysts
 from . import funds as fundsmod
 from . import market, news, technical
 from .crypto import decrypt_json, encrypt_json
@@ -100,13 +101,15 @@ def analyze_stock(stock: dict, state: dict) -> dict:
     out: dict = {"symbol": sym, "name": stock.get("name") or inf.get("longName") or sym}
     fcache = state.setdefault("fund_cache", {})
     fc = fcache.get(sym)
-    if not fc or time.time() - fc["ts"] > 6 * 3600:
-        fc = {"ts": time.time(), "data": market.fundamentals(sym, inf)}
+    if not fc or "analysts" not in fc or time.time() - fc["ts"] > 6 * 3600:
+        fc = {"ts": time.time(), "data": market.fundamentals(sym, inf), "analysts": analysts.fetch(sym)}
         fcache[sym] = fc
     out["fundamentals"] = fc["data"]
     out["overnight"] = market.overnight(sym, inf)
     df = market.history(sym, period="2y", interval="1d")
     out["technical"] = technical.analyze(df)
+    out["analysts"] = analysts.assess(fc["analysts"], fc["data"], (out["technical"] or {}).get("price"))
+    out["scorecard"] = analysts.scorecard(fc["data"], out["technical"], out["analysts"])
     return out
 
 
@@ -137,6 +140,7 @@ def narrative(sym: str, a: dict, rel_news: list[dict], state: dict, llm: LLMChai
                     "patrones": [{"n": p["name"], "por_que": p["why"]} for p in t.get("patterns", []) if p["status"] == "identificado"],
                     "soportes": [l["price"] for l in t.get("levels", []) if l["kind"] == "soporte"][:3],
                     "resistencias": [l["price"] for l in t.get("levels", []) if l["kind"] == "resistencia"][:3]},
+        "analistas": {k: (a.get("analysts") or {}).get(k) for k in ("label", "score", "trust", "pros", "cons", "upside_pct")},
         "senal_modelo": {k: s.get(k) for k in ("action", "score", "confidence", "reasons", "risks", "deteriorating")},
         "noticias": [{"id": n["id"], "titular": n.get("summary_es") or n["title"], "impacto": n.get("impact"),
                       "verificacion": n.get("verification"), "por_que": n.get("why_es")} for n in rel_news[:6]],
@@ -145,7 +149,8 @@ def narrative(sym: str, a: dict, rel_news: list[dict], state: dict, llm: LLMChai
     }
     user = (
         "Con estos datos (no inventes otros), escribe un análisis para un inversor particular. Devuelve JSON: "
-        '{"titular":"una frase", "resumen_hoy":"una línea: cuánto se mueve hoy y por qué (la noticia o causa principal)", '
+        '{"titular":"una frase", "resumen_simple":"2 frases sin ningún tecnicismo: cómo le va a la empresa y a la acción", '
+        '"opinion_analistas":"2 frases: qué opinan los analistas, si es razonable y cuánto fiarse", "resumen_hoy":"una línea: cuánto se mueve hoy y por qué (la noticia o causa principal)", '
         '"situacion":"...", "grafico":"qué dice el análisis técnico y por qué", '
         '"fundamentales":"...", "noticias_entorno":"...", "riesgos":"...", "vigilar":["niveles o eventos concretos"], '
         '"consecuencias":"qué podría implicar lo de hoy a corto/medio plazo, con prudencia", '
@@ -267,7 +272,7 @@ def morning_summary(out: dict, state: dict, llm: LLMChain) -> dict | None:
 # ------------------------------------------------------------------ alertas
 def build_alerts(out: dict, state: dict, cfg: dict) -> list[dict]:
     alerts = []
-    roles = {s["symbol"]: s.get("role", "cartera") for s in cfg.get("stocks", [])}
+    roles = {s["symbol"]: s.get("role", "cartera") for s in cfg.get("stocks", []) if s.get("role") != "consulta"}
     for n in out["news"]:
         if n.get("impact") == "alto" and n.get("relation") != "ninguna" and set(n.get("tickers") or []) & set(roles):
             alerts.append({"id": f"news-{n['id']}", "level": "alta" if n.get("warning_es") is None else "aviso",
@@ -276,7 +281,7 @@ def build_alerts(out: dict, state: dict, cfg: dict) -> list[dict]:
     prev = state.setdefault("prev_levels", {})
     for sym, a in out["assets"].items():
         t = a.get("technical")
-        if not t:
+        if not t or sym not in roles:  # las consultas puntuales no generan avisos
             continue
         price = t["price"]
         old = prev.get(sym)
@@ -384,9 +389,9 @@ def run(cfg: dict, state: dict) -> dict:
         seen[c["id"]] = now_ts
     for k in [k for k, v in seen.items() if now_ts - v > 5 * 86400]:
         seen.pop(k)
-    cutoff = datetime.now(timezone.utc) - timedelta(days=4)
+    # las noticias caducan solas: cuanto menos importantes, antes desaparecen
     keep = [n for n in store.values()
-            if datetime.fromisoformat(n["published"]) >= cutoff
+            if not news.expired(n)
             and (n.get("relation") != "ninguna" or n.get("origins") and set(n["origins"]) & {"macro", "fondo"})]
     # importancia y fondos a los que afecta cada noticia
     fund_ids = list(out["funds"].keys())
@@ -419,11 +424,52 @@ def run(cfg: dict, state: dict) -> dict:
         fa["brief"] = brief
         fa["explanation_es"] = brief.get("porque")
 
-    # 7) resumen matinal y alertas
+    # 7) agenda de los próximos días
+    try:
+        out["agenda"] = agenda.build(stocks, out["funds"], fc, state)
+        out["week"] = agenda.week_summary(out["agenda"], state, llm)
+    except Exception as e:  # noqa: BLE001
+        log.exception("Agenda: %s", e)
+        out["agenda"], out["week"] = [], None
+
+    # 8) resumen matinal y alertas
     out["morning"] = morning_summary(out, state, llm)
     out["alerts"] = build_alerts(out, state, cfg)
     out["llm"] = {"available": [p for p in llm.order if PROVIDERS[p].usable],
                   "stats": llm.stats, "calls": llm.calls}
+    return out
+
+
+def run_quick(cfg: dict, state: dict, prev: dict) -> dict:
+    """Analiza solo las consultas puntuales que aún no están en el último resultado y las añade a él."""
+    out = prev
+    out.setdefault("assets", {})
+    out.setdefault("news", [])
+    todo = [s for s in cfg.get("stocks", []) if s.get("symbol") and s.get("role") == "consulta" and s["symbol"] not in out["assets"]]
+    log.info("Consultas nuevas: %d", len(todo))
+    llm = LLMChain()
+    for s in todo:
+        sym = s["symbol"]
+        a = analyze_stock(s, state)
+        a["role"] = "consulta"
+        a["entorno"] = get_entorno(s, state, llm)
+        clusters = news.cluster(news.gather([s], {sym: a["entorno"]}, [], full=True))
+        clusters = sorted(clusters, key=lambda c: (-len(c["sources"]), c["published"]))[:18]
+        news.classify(clusters, [s], {sym: a["entorno"]}, llm)
+        rel = [c for c in clusters if c.get("relation") != "ninguna" and sym in (c.get("tickers") or [])]
+        known = {n["id"] for n in out["news"]}
+        for c in rel:
+            c["score"], c["funds"] = news.score(c), []
+        rel.sort(key=lambda n: -n["score"])
+        fresh = [c for c in rel if c["id"] not in known]
+        out["news"] = sorted(out["news"] + fresh, key=lambda n: n["published"], reverse=True)
+        state["news_store"] = fresh + state.get("news_store", [])
+        a["signal"] = signal(sym, a.get("technical"), a.get("fundamentals"), rel)
+        a["news_ids"] = [n["id"] for n in rel[:30]]
+        a["analysis"] = narrative(sym, a, rel, state, llm, force=True)
+        out["assets"][sym] = a
+        extra = [e for e in agenda.build([s], {}, {}, state) if e.get("ticker") == sym]
+        out["agenda"] = sorted(out.get("agenda", []) + extra, key=lambda e: e["date"])
     return out
 
 
@@ -473,6 +519,7 @@ def main(argv=None):
     ap.add_argument("--config", default="config.enc.json")
     ap.add_argument("--state", default="state.enc.json")
     ap.add_argument("--out", default="out")
+    ap.add_argument("--quick", help="último resultado cifrado: solo añade las consultas nuevas")
     args = ap.parse_args(argv)
     key = os.environ.get("FINANZAS_KEY")
     if not key:
@@ -497,8 +544,14 @@ def main(argv=None):
         except Exception:  # noqa: BLE001
             log.warning("Estado ilegible; empiezo de cero.")
     t0 = time.time()
+    prev = None
+    if args.quick and Path(args.quick).exists():
+        try:
+            prev = decrypt_json(Path(args.quick).read_text(), key)
+        except Exception:  # noqa: BLE001
+            log.warning("Resultado anterior ilegible: hago el análisis completo.")
     try:
-        out = run(cfg, state)
+        out = run_quick(cfg, state, prev) if prev else run(cfg, state)
     except Exception:  # noqa: BLE001
         log.exception("La ejecución falló")
         return 1
@@ -507,8 +560,11 @@ def main(argv=None):
     (out_dir / "state.enc.json").write_text(encrypt_json(state, key))
     if os.environ.get("DEBUG_PLAIN") == "1":
         (out_dir / "latest.debug.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str))
-    log.info("Listo en %.1fs: %d activos, %d noticias, %d fondos, %d alertas", out["run_seconds"], len(out["assets"]),
-             len(out["news"]), len(out["funds"]), len(out["alerts"]))
+    out.setdefault("funds", {})
+    log.info("Listo en %.1fs: %d activos (%d con analistas), %d noticias, %d fondos (%d con sectores), %d alertas, %d citas %s",
+             out["run_seconds"], len(out["assets"]), sum(1 for a in out["assets"].values() if a.get("analysts")), len(out["news"]),
+             len(out["funds"]), sum(1 for f in out["funds"].values() if f.get("sector_weights")), len(out["alerts"]), len(out["agenda"]),
+             {t: sum(1 for e in out["agenda"] if e["type"] == t) for t in sorted({e["type"] for e in out["agenda"]})})
     return 0
 
 

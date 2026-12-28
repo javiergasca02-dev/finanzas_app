@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      modo:
+        description: "completo, o rapido (solo las consultas nuevas del buscador)"
+        default: completo
 
 permissions:
   contents: write
@@ -50,6 +54,7 @@ jobs:
           fi
           if git fetch -q --depth=1 origin data 2>/dev/null; then
             git show FETCH_HEAD:state.enc.json > work/state.enc.json 2>/dev/null || rm -f work/state.enc.json
+            git show FETCH_HEAD:latest.enc.json > work/latest.enc.json 2>/dev/null || rm -f work/latest.enc.json
           fi
           ls -la work
 
@@ -68,7 +73,11 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           LLM_ORDER: ${{ vars.LLM_ORDER }}
           REDACT_LOGS: "1"
-        run: python -m finanzas.main --config ../work/config.enc.json --state ../work/state.enc.json --out ../work/out
+          MODO: ${{ inputs.modo }}
+        run: |
+          EXTRA=""
+          if [ "$MODO" = "rapido" ]; then EXTRA="--quick ../work/latest.enc.json"; fi
+          python -m finanzas.main --config ../work/config.enc.json --state ../work/state.enc.json --out ../work/out $EXTRA
 
       - name: Publicar resultado cifrado en la rama data
         if: steps.key.outputs.ok == 'true'

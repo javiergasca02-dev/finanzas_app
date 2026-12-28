@@ -9,7 +9,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from .market import clean, history
+from .market import clean, history, sector_es
 
 log = logging.getLogger("funds")
 
@@ -37,7 +37,7 @@ def sp500_holdings() -> list[dict]:
             df["Sector"] = None
         df = df[["Name", "Ticker", "Weight", "Sector"]].dropna(subset=["Ticker", "Weight"])
         df = df[df["Ticker"].astype(str).str.match(r"^[A-Z.]+$")]
-        out = [{"symbol": str(t).replace(".", "-"), "name": str(n).title(), "weight": float(w) / 100, "sector": s}
+        out = [{"symbol": str(t).replace(".", "-"), "name": str(n).title().replace(" + ", " & "), "weight": float(w) / 100, "sector": s}
                for n, t, w, s in df.itertuples(index=False)]
         return sorted(out, key=lambda x: -x["weight"])
     except Exception as e:  # noqa: BLE001
@@ -55,6 +55,16 @@ def etf_top_holdings(etf: str) -> list[dict]:
     except Exception as e:  # noqa: BLE001
         log.warning("top_holdings(%s) falló: %s", etf, e)
         return []
+
+
+def etf_sectors(etf: str) -> dict[str, float]:
+    """Peso de cada sector (en %) según el ETF que replica el índice."""
+    try:
+        sw = yf.Ticker(etf).funds_data.sector_weightings or {}
+        return {sector_es(k): round(float(v) * 100, 2) for k, v in sw.items() if v}
+    except Exception as e:  # noqa: BLE001
+        log.warning("sector_weightings(%s) falló: %s", etf, e)
+        return {}
 
 
 def _returns(symbols: list[str]) -> dict[str, float]:
@@ -88,6 +98,8 @@ def analyze_fund(fund: dict, cache: dict) -> dict:
         hold = sp500_holdings() if proxy == "SP500" else etf_top_holdings(proxy)
         hc = {"ts": time.time(), "data": hold[:120]}
         cache[key] = hc
+    if not hc.get("sectors"):
+        hc["sectors"] = etf_sectors("SPY" if proxy == "SP500" else proxy)
     holdings = hc["data"]
     index_sym = "^GSPC" if proxy == "SP500" else proxy
     idx_ret, session = _day_change(index_sym)
@@ -130,6 +142,8 @@ def analyze_fund(fund: dict, cache: dict) -> dict:
         "fx_effect_pts": clean(fx_ret * 100) if fx_ret is not None else None,
         "estimated_change_pct": clean(est), "nav": nav, "nav_change_pct": nav_change, "nav_date": nav_date,
         "contributors_pos": pos, "contributors_neg": neg,
+        "sector_weights": hc.get("sectors") or {},
+        "top_holdings": [{"symbol": h["symbol"], "name": h["name"], "weight": clean(h["weight"] * 100)} for h in holdings[:25]],
         "explained_pts": clean(explained), "coverage_pct": clean(covered_w * 100),
         "rest_pts": clean((idx_ret * 100 - explained)) if idx_ret is not None else None,
         "sectors": sorted([{"sector": k, "pts": clean(v)} for k, v in sectors.items()], key=lambda x: x["pts"]),

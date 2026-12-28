@@ -41,7 +41,15 @@ object Refresher {
             backend = runCatching { c.backend.fetch() }.getOrNull() ?: backend
             if (s.canWriteGithub) {
                 runCatching { c.backend.uploadConfig(c.backend.buildConfig(c.db.assets().all(), s.defaultThresholdPct)) }
+                c.backend.triggerIfStale(backend)
             }
+        }
+        // consultas del buscador que ya tienen análisis
+        for (a in c.db.assets().all().filter { it.isLookup && !it.lookupExpired }) {
+            val id = "lookup-${a.id}-${a.createdAt}"
+            if (backend?.assets?.containsKey(a.backendSymbol) != true || c.settings.wasNotified(id)) continue
+            c.settings.markNotified(id)
+            Notifier.show(ctx, Notifier.CH_TECH, id.hashCode(), "🔎 Análisis de ${a.name} listo", "Toca para ver si tiene buena pinta.", route = "buy/${a.id}")
         }
         val snap = c.portfolio.buildSnapshot(backend)
         notify(ctx, snap, backend)
@@ -67,13 +75,23 @@ object Refresher {
                     "Movimiento brusco hoy. Valor de tu posición: ${"%.2f".format(p.value)} €", p.id)
             }
         }
+        // domingo por la tarde: qué viene la semana que empieza
+        val now = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Madrid"))
+        val weekId = "week-$today"
+        if (s.notifyWeek && now.dayOfWeek == java.time.DayOfWeek.SUNDAY && now.hour in 17..22 &&
+            !backend?.week?.texto.isNullOrBlank() && !c.settings.wasNotified(weekId)) {
+            c.settings.markNotified(weekId)
+            Notifier.show(ctx, Notifier.CH_MORNING, weekId.hashCode(), "🗓️ Tu próxima semana", backend!!.week!!.texto, route = "week")
+        }
         backend?.alerts?.forEach { a ->
             val enabled = when {
                 a.id.startsWith("news-") -> s.notifyNews
                 a.id.startsWith("morning-") -> s.notifyMorning
                 else -> s.notifyTechnical
             }
-            if (!enabled || c.settings.wasNotified(a.id)) return@forEach
+            // en modo sencillo no se avisa de soportes ni patrones técnicos
+            val tooTechnical = !s.analysisMode && (a.id.startsWith("lvl-") || a.id.startsWith("pat-"))
+            if (!enabled || tooTechnical || c.settings.wasNotified(a.id)) return@forEach
             c.settings.markNotified(a.id)
             val ch = when {
                 a.id.startsWith("news-") -> Notifier.CH_NEWS
@@ -125,7 +143,7 @@ object Notifier {
             NotificationChannel(CH_MOVES, "Movimientos bruscos", NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(CH_NEWS, "Noticias de alto impacto", NotificationManager.IMPORTANCE_HIGH),
             NotificationChannel(CH_TECH, "Señales técnicas y resultados", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(CH_MORNING, "Resumen matinal", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_MORNING, "Resumen matinal y semanal", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_SESSION, "Sesión activa", NotificationManager.IMPORTANCE_LOW),
         ).forEach { nm.createNotificationChannel(it) }
     }
@@ -144,7 +162,8 @@ object Notifier {
         return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun show(ctx: Context, channel: String, id: Int, title: String, body: String, assetId: Long? = null, ticker: String? = null) {
+    fun show(ctx: Context, channel: String, id: Int, title: String, body: String, assetId: Long? = null, ticker: String? = null,
+        route: String? = null) {
         if (!canNotify(ctx)) return
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat)
@@ -152,7 +171,7 @@ object Notifier {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .setContentIntent(openAppIntent(ctx, assetId, ticker, if (channel == CH_MORNING) "morning" else null))
+            .setContentIntent(openAppIntent(ctx, assetId, ticker, route ?: if (channel == CH_MORNING) "morning" else null))
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(id, n)

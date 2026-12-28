@@ -24,6 +24,10 @@ data class AppSettings(
     val notifyMorning: Boolean = true,
     val biometricLock: Boolean = false,
     val disclaimerAccepted: Boolean = false,
+    val analysisMode: Boolean = false,
+    val hideAmounts: Boolean = false,
+    val newsMaxDays: Int = 3,
+    val notifyWeek: Boolean = true,
 ) {
     val backendConfigured: Boolean get() = ghOwner.isNotBlank() && ghRepo.isNotBlank() && passphrase.isNotBlank()
     val canWriteGithub: Boolean get() = backendConfigured && ghToken.isNotBlank()
@@ -52,6 +56,10 @@ class SettingsStore(ctx: Context) {
         notifyMorning = prefs.getBoolean("notifyMorning", true),
         biometricLock = prefs.getBoolean("biometricLock", false),
         disclaimerAccepted = prefs.getBoolean("disclaimerAccepted", false),
+        analysisMode = prefs.getBoolean("analysisMode", false),
+        hideAmounts = prefs.getBoolean("hideAmounts", false),
+        newsMaxDays = prefs.getInt("newsMaxDays", 3),
+        notifyWeek = prefs.getBoolean("notifyWeek", true),
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
@@ -73,6 +81,10 @@ class SettingsStore(ctx: Context) {
             .putBoolean("notifyMorning", s.notifyMorning)
             .putBoolean("biometricLock", s.biometricLock)
             .putBoolean("disclaimerAccepted", s.disclaimerAccepted)
+            .putBoolean("analysisMode", s.analysisMode)
+            .putBoolean("hideAmounts", s.hideAmounts)
+            .putInt("newsMaxDays", s.newsMaxDays)
+            .putBoolean("notifyWeek", s.notifyWeek)
             .apply()
         _state.value = s
     }
@@ -90,6 +102,11 @@ class SettingsStore(ctx: Context) {
     var lastBackendSync: Long
         get() = prefs.getLong("lastBackendSync", 0)
         set(v) = prefs.edit().putLong("lastBackendSync", v).apply()
+
+    /** Última vez que la app lanzó el análisis por su cuenta. */
+    var lastAutoTrigger: Long
+        get() = prefs.getLong("lastAutoTrigger", 0)
+        set(v) = prefs.edit().putLong("lastAutoTrigger", v).apply()
 
     var configHash: String
         get() = prefs.getString("configHash", "") ?: ""

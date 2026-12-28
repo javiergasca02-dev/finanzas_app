@@ -27,10 +27,70 @@ data class BackendOutput(
     val news: List<BNews> = emptyList(),
     val funds: Map<String, BFundOut> = emptyMap(),
     val alerts: List<BAlert> = emptyList(),
+    val agenda: List<BEvent> = emptyList(),
+    val week: BWeek? = null,
     val morning: JsonObject? = null,
     val llm: BLlm? = null,
     @SerialName("run_seconds") val runSeconds: Double? = null,
 )
+
+/** Cita de la agenda. type: resultados, dividendo, banco_central, macro, festivo. */
+@Serializable
+data class BEvent(
+    val id: String = "",
+    val date: String = "",
+    val time: String? = null,
+    val type: String = "macro",
+    val title: String = "",
+    val detail: String = "",
+    val importance: String = "media",
+    val role: String = "mercado",
+    val ticker: String? = null,
+    val estimate: Boolean = false,
+)
+
+@Serializable
+data class BWeek(val texto: String = "", @SerialName("generated_by") val generatedBy: String? = null)
+
+@Serializable
+data class BAnalystCounts(val strongBuy: Int = 0, val buy: Int = 0, val hold: Int = 0, val sell: Int = 0, val strongSell: Int = 0) {
+    val total get() = strongBuy + buy + hold + sell + strongSell
+}
+
+@Serializable
+data class BAnalystChange(
+    val date: String = "",
+    val firm: String = "",
+    val grade: String = "",
+    val action: String = "",
+    val target: Double? = null,
+    @SerialName("prior_target") val priorTarget: Double? = null,
+)
+
+@Serializable
+data class BAnalysts(
+    val score: Int = 50,
+    val label: String = "",
+    val trust: String = "media",
+    val n: Int = 0,
+    val counts: BAnalystCounts? = null,
+    @SerialName("upside_pct") val upsidePct: Double? = null,
+    @SerialName("target_mean") val targetMean: Double? = null,
+    @SerialName("target_ref") val targetRef: Double? = null,
+    @SerialName("target_high") val targetHigh: Double? = null,
+    @SerialName("target_low") val targetLow: Double? = null,
+    val price: Double? = null,
+    val changes: List<BAnalystChange> = emptyList(),
+    val pros: List<String> = emptyList(),
+    val cons: List<String> = emptyList(),
+    val note: String = "",
+)
+
+@Serializable
+data class BScore(val key: String = "", val name: String = "", val score: Int = 0, val text: String = "")
+
+@Serializable
+data class BHolding(val symbol: String = "", val name: String = "", val weight: Double = 0.0)
 
 @Serializable
 data class MarketItem(
@@ -49,6 +109,8 @@ data class BAsset(
     val technical: BTechnical? = null,
     val overnight: BOvernight? = null,
     val signal: BSignal? = null,
+    val analysts: BAnalysts? = null,
+    val scorecard: List<BScore> = emptyList(),
     val analysis: JsonObject? = null,
     val entorno: JsonObject? = null,
     @SerialName("news_ids") val newsIds: List<String> = emptyList(),
@@ -58,6 +120,8 @@ data class BAsset(
 data class BFundamentals(
     val name: String? = null,
     val sector: String? = null,
+    @SerialName("sector_es") val sectorEs: String? = null,
+    val country: String? = null,
     val industry: String? = null,
     val currency: String? = null,
     @SerialName("market_cap") val marketCap: Double? = null,
@@ -248,6 +312,8 @@ data class BFundOut(
     @SerialName("coverage_pct") val coveragePct: Double? = null,
     @SerialName("rest_pts") val restPts: Double? = null,
     val sectors: List<BSector> = emptyList(),
+    @SerialName("sector_weights") val sectorWeights: Map<String, Double> = emptyMap(),
+    @SerialName("top_holdings") val topHoldings: List<BHolding> = emptyList(),
     @SerialName("method_es") val method: String? = null,
     @SerialName("explanation_es") val explanation: String? = null,
     val brief: JsonObject? = null,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -86,7 +87,7 @@ fun NewsScreen(vm: AppViewModel, tickerArg: String?, onOpen: (Long, Int) -> Unit
     val fundIds = assets.filter { it.isFund }.map { it.id.toString() }.toSet()
     val nameFor: (String) -> String = { t -> assets.firstOrNull { it.backendSymbol == t }?.name ?: t }
     val briefs = remember(positions, backend, settings.sharpMovePct) { Briefs.build(positions, backend, settings.sharpMovePct) }
-    val all = backend?.news.orEmpty()
+    val all = com.javier.finanzas.domain.Insights.freshNews(backend, settings.newsMaxDays)
     val list = all.filter { n ->
         val t = ticker
         (t == null || t in n.tickers) && when (filter) {
@@ -100,7 +101,7 @@ fun NewsScreen(vm: AppViewModel, tickerArg: String?, onOpen: (Long, Int) -> Unit
         }
     }.sortedByDescending { it.score }
     Scaffold(topBar = {
-        TopAppBar(title = { Column { Text("Novedades"); backend?.generatedAt?.let { Text("Análisis ${ago(it)}", style = MaterialTheme.typography.labelSmall, color = Muted) } } })
+        TopAppBar(title = { Column { Text("Noticias"); backend?.generatedAt?.let { Text("Análisis ${ago(it)}", style = MaterialTheme.typography.labelSmall, color = Muted) } } })
     }) { pad ->
         PullToRefreshBox(loading, { vm.refresh(force = true, backend = true) }, Modifier.padding(pad)) {
             LazyColumn(Modifier.fillMaxSize()) {
@@ -148,7 +149,7 @@ fun NewsScreen(vm: AppViewModel, tickerArg: String?, onOpen: (Long, Int) -> Unit
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(ticker == null, { ticker = null }, { Text("Todos los valores") })
-                            assets.filter { !it.isFund }.forEach { a -> FilterChip(ticker == a.backendSymbol, { ticker = a.backendSymbol }, { Text(a.name) }) }
+                            assets.filter { !it.isFund && !it.lookupExpired }.forEach { a -> FilterChip(ticker == a.backendSymbol, { ticker = a.backendSymbol }, { Text(a.name) }) }
                         }
                         Text("Ordenadas por importancia. ✅ confirmado · 🏛 oficial · ❔ pocas fuentes · ⚠️ rumor: no decidas sin verificar",
                             style = MaterialTheme.typography.labelSmall, color = Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -165,12 +166,12 @@ fun NewsScreen(vm: AppViewModel, tickerArg: String?, onOpen: (Long, Int) -> Unit
 // ------------------------------------------------------------------ Noche y apertura
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MorningScreen(vm: AppViewModel, onOpen: (Long) -> Unit) {
+fun MorningScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val backend by vm.backend.collectAsState()
     val positions by vm.positions.collectAsState()
     val loading by vm.loading.collectAsState()
     val m: JsonObject? = backend?.morning
-    Scaffold(topBar = { TopAppBar(title = { Text("Noche y apertura") }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Noche y apertura") }, navigationIcon = { androidx.compose.material3.IconButton(onBack) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } }) }) { pad ->
         PullToRefreshBox(loading, { vm.refresh(force = true, backend = true) }, Modifier.padding(pad)) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item { MarketStrip(backend) }
@@ -240,7 +241,7 @@ fun MorningScreen(vm: AppViewModel, onOpen: (Long) -> Unit) {
 // ------------------------------------------------------------------ Ajustes
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel) {
+fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
     val s by vm.settings.state.collectAsState()
     val backend by vm.backend.collectAsState()
     val ctx = LocalContext.current
@@ -256,10 +257,22 @@ fun SettingsScreen(vm: AppViewModel) {
     val exportL = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::exportTo) }
     val importL = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::importFrom) }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Ajustes") }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Ajustes") }, navigationIcon = { androidx.compose.material3.IconButton(onBack) { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())) {
+            SectionCard("Cómo quieres ver la app") {
+                ToggleRow("Análisis a fondo siempre", s.analysisMode) { v -> vm.settings.update { it.copy(analysisMode = v) } }
+                Text("Apagado: fichas sencillas. Puedes abrir el análisis de una acción cuando lo necesites con su botón «Análisis a fondo».",
+                    style = MaterialTheme.typography.labelSmall, color = Muted)
+                Gap()
+                Text("Quitar las noticias con más de", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1 to "1 día", 3 to "3 días", 5 to "5 días").forEach { (d, t) ->
+                        FilterChip(s.newsMaxDays == d, { vm.settings.update { it.copy(newsMaxDays = d) } }, { Text(t) })
+                    }
+                }
+            }
             SectionCard("Servidor de análisis (GitHub, gratis)") {
-                Text("El análisis de noticias, gráficos e IA se ejecuta cada 15 min en GitHub Actions de tu repositorio. " +
+                Text("El análisis de noticias, gráficos e IA se ejecuta en GitHub Actions de tu repositorio. Con el token puesto, la app lo pone al día cada hora mientras hay mercado. " +
                     "Todo viaja cifrado con tu clave: el repositorio es público pero nadie puede leer tu cartera.",
                     style = MaterialTheme.typography.bodySmall, color = Muted)
                 Gap()
@@ -351,6 +364,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 ToggleRow("Movimientos bruscos", s.notifyMoves) { v -> vm.settings.update { it.copy(notifyMoves = v) } }
                 ToggleRow("Noticias de alto impacto", s.notifyNews) { v -> vm.settings.update { it.copy(notifyNews = v) } }
                 ToggleRow("Soportes, patrones y resultados", s.notifyTechnical) { v -> vm.settings.update { it.copy(notifyTechnical = v) } }
+                ToggleRow("Tu próxima semana (domingo por la tarde)", s.notifyWeek) { v -> vm.settings.update { it.copy(notifyWeek = v) } }
                 ToggleRow("Resumen matinal", s.notifyMorning) { v -> vm.settings.update { it.copy(notifyMorning = v) } }
             }
             SectionCard("Privacidad y datos") {

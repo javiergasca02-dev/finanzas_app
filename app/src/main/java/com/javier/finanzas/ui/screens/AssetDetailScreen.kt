@@ -83,7 +83,7 @@ import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: () -> Unit, onEdit: (Long) -> Unit, onBuy: (Long) -> Unit) {
     val assets by vm.assets.collectAsState()
     val positions by vm.positions.collectAsState()
     val backend by vm.backend.collectAsState()
@@ -98,7 +98,11 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: (
         pos?.let { com.javier.finanzas.domain.Briefs.build(listOf(it), backend, settings.sharpMovePct).firstOrNull() }
     }
     val nameFor: (String) -> String = { t -> assets.firstOrNull { it.backendSymbol == t }?.name ?: t }
-    val tabs = if (asset.isFund) listOf("Resumen", "Hoy", "Compras") else listOf("Resumen", "Análisis", "Noticias", "Entorno", "Compras")
+    // sencillo por defecto; «Análisis a fondo» añade las pestañas y opciones avanzadas en esta ficha
+    var pro by rememberSaveable(id) { mutableStateOf(settings.analysisMode) }
+    val news = com.javier.finanzas.domain.Insights.freshNews(backend, settings.newsMaxDays)
+    val tabs = if (asset.isFund) listOf("Resumen", "Hoy", "Operaciones")
+        else if (pro) listOf("Resumen", "Análisis", "Noticias", "Entorno", "Operaciones") else listOf("Resumen", "Noticias", "Operaciones")
     var tab by rememberSaveable(id) { mutableIntStateOf(initialTab) }
 
     Scaffold(topBar = {
@@ -114,26 +118,32 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: (
         )
     }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
-            item { HeaderBlock(vm, asset, pos, b) }
+            item { HeaderBlock(vm, asset, pos, b, pro) }
             item {
-                PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+                PrimaryScrollableTabRow(selectedTabIndex = tab.coerceAtMost(tabs.size - 1), edgePadding = 8.dp, containerColor = Color.Transparent) {
                     tabs.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
                 }
             }
-            val name = tabs[tab]
+            val name = tabs[tab.coerceAtMost(tabs.size - 1)]
             when (name) {
                 "Resumen" -> {
-                    if (!asset.isFund && brief != null && backend != null) item {
-                        Text("Hoy", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
-                        com.javier.finanzas.ui.components.BriefCard(brief, nameFor, initiallyOpen = true, showHeader = false,
-                            onOpenDetail = if (brief.news.size > 3) ({ tab = 2 }) else null)
+                    if (asset.isFund) {
+                        if (pos?.held == true) item { PositionCard(pos, null) }
+                        if (brief != null && backend != null) item { com.javier.finanzas.ui.components.BriefCard(brief, nameFor, initiallyOpen = true, showHeader = false) }
+                        backend?.funds?.get(asset.id.toString())?.let { f -> if (f.topHoldings.isNotEmpty()) item { FundInside(f) } }
+                    } else {
+                        item {
+                            SimpleAsset(asset, pos, b, brief, backend?.agenda.orEmpty().filter { it.ticker == asset.backendSymbol },
+                                asset.thresholdPct ?: settings.defaultThresholdPct, settings.maxLossAlertPct, pro,
+                                onDeep = { pro = !pro; tab = 0 }, onBuy = { onBuy(asset.id) })
+                        }
+                        if (pro) resumenTab(asset, pos, b, settings.defaultThresholdPct, settings.maxLossAlertPct, onAnalysis = { tab = 1 })
                     }
-                    resumenTab(asset, pos, b, settings.defaultThresholdPct, settings.maxLossAlertPct, onAnalysis = { tab = 1 })
                 }
                 "Análisis" -> analysisTab(b, asset)
-                "Noticias" -> newsTab(backend?.news.orEmpty().filter { asset.backendSymbol in it.tickers }.sortedByDescending { it.score }, assets)
+                "Noticias" -> newsTab(news.filter { asset.backendSymbol in it.tickers }.sortedByDescending { it.score }, assets)
                 "Entorno" -> item { EntornoTab(vm, asset, b) }
-                "Compras" -> item { LotsTab(vm, asset, pos, settings.defaultThresholdPct, onDeleted = onBack) }
+                "Operaciones" -> item { LotsTab(vm, asset, pos, settings.defaultThresholdPct, onDeleted = onBack) }
                 "Hoy" -> {
                     if (brief != null) item { com.javier.finanzas.ui.components.BriefCard(brief, nameFor, initiallyOpen = true, showHeader = false) }
                     fundTodayTab(backend?.funds?.get(asset.id.toString()), backend?.news.orEmpty().associateBy { it.id }, nameFor)
@@ -147,12 +157,15 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: (
 // ------------------------------------------------------------------ cabecera + gráfico
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeaderBlock(vm: AppViewModel, a: AssetEntity, p: Position?, b: BAsset?) {
+private fun HeaderBlock(vm: AppViewModel, a: AssetEntity, p: Position?, b: BAsset?, pro: Boolean) {
     val q = p?.quote
     var range by rememberSaveable(a.id) { mutableStateOf(if (a.isFund) ChartRange.M6 else ChartRange.D1) }
-    var showLevels by rememberSaveable(a.id) { mutableStateOf(a.important) }
-    var showTrends by rememberSaveable(a.id) { mutableStateOf(a.important) }
-    var showSma by rememberSaveable(a.id) { mutableStateOf(false) }
+    var levelsOn by rememberSaveable(a.id) { mutableStateOf(true) }
+    var trendsOn by rememberSaveable(a.id) { mutableStateOf(a.important) }
+    var smaOn by rememberSaveable(a.id) { mutableStateOf(false) }
+    val showLevels = pro && levelsOn
+    val showTrends = pro && trendsOn
+    val showSma = pro && smaOn
     var showCost by rememberSaveable(a.id) { mutableStateOf(true) }
     var original by rememberSaveable(a.id) { mutableStateOf(false) }
     val useAnalysisSymbol = a.analysisSymbol?.isNotBlank() == true && a.analysisSymbol != a.symbol && (showLevels || showTrends)
@@ -201,10 +214,9 @@ private fun HeaderBlock(vm: AppViewModel, a: AssetEntity, p: Position?, b: BAsse
             Text(pct(q?.totalPct), color = pctColor(q?.totalPct), style = MaterialTheme.typography.titleMedium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-            q?.dayPct?.let { Pill("Sesión ${pct(it)}", pctColor(it)) }
             q?.extPct?.let { Pill("🌙 Fuera de horario ${pct(it)}", pctColor(it), bold = abs(it) > 2) }
             q?.marketState?.let { Pill(marketStateEs(it), Muted) }
-            if (q != null && q.currency != "EUR") Pill("${q.currency}→EUR ${"%.4f".format(q.fxNow)}", Muted)
+            if (pro && q != null && q.currency != "EUR") Pill("${q.currency}→EUR ${"%.4f".format(q.fxNow)}", Muted)
         }
         Gap()
         val lines = mutableListOf<HLine>()
@@ -234,18 +246,18 @@ private fun HeaderBlock(vm: AppViewModel, a: AssetEntity, p: Position?, b: BAsse
         }
         if (pp == null) Text("Cargando gráfico…", color = Muted, modifier = Modifier.padding(32.dp))
         else PriceChart(pp, baseline = baseline, hLines = lines, segments = segs, overlays = overlays,
-            intraday = range.ordinal <= 2, valueFmt = fmt, height = if (a.important) 280.dp else 220.dp)
+            intraday = range.ordinal <= 2, valueFmt = fmt, height = if (pro && a.important) 280.dp else 200.dp)
         if (estimated) Text("Estimación intradía con un ETF que replica el mismo índice; el valor liquidativo oficial llega al día siguiente.",
             style = MaterialTheme.typography.labelSmall, color = Warn)
         if (useAnalysisSymbol) Text("Mostrando ${a.analysisSymbol} (cotización analizada) para dibujar soportes y tendencias.",
             style = MaterialTheme.typography.labelSmall, color = Muted)
         Gap(4)
         ChipsRow(ChartRange.entries.map { it.label }, range.label) { l -> range = ChartRange.entries.first { it.label == l } }
-        if (!a.isFund) {
+        if (!a.isFund && pro) {
             FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(showLevels, { showLevels = !showLevels }, { Text("Soportes/resist.") })
-                FilterChip(showTrends, { showTrends = !showTrends }, { Text("Tendencias") })
-                FilterChip(showSma, { showSma = !showSma }, { Text("Medias 50/200") })
+                FilterChip(levelsOn, { levelsOn = !levelsOn }, { Text("Soportes/resist.") })
+                FilterChip(trendsOn, { trendsOn = !trendsOn }, { Text("Tendencias") })
+                FilterChip(smaOn, { smaOn = !smaOn }, { Text("Medias 50/200") })
                 if (p?.held == true) FilterChip(showCost, { showCost = !showCost }, { Text("Mi precio") })
                 if (ccy != "EUR") FilterChip(original, { original = !original }, { Text("Ver en $ccy") })
             }
@@ -262,24 +274,6 @@ fun marketStateEs(s: String) = when (s.uppercase()) {
 // ------------------------------------------------------------------ Resumen
 private fun LazyListScope.resumenTab(a: AssetEntity, p: Position?, b: BAsset?, defThr: Double, maxLoss: Double, onAnalysis: () -> Unit) {
     val thr = a.thresholdPct ?: defThr
-    if (p?.held == true) item {
-        SectionCard("Tu posición") {
-            KV("Participaciones", num(p.qty, 4))
-            KV("Precio medio (FIFO)", eur(p.fifo.avgCost))
-            KV("Invertido", eur(p.cost))
-            KV("Valor actual", eur(p.value))
-            KV("Rentabilidad", "${eurSigned(p.pl)} (${pct(p.plPct)})", pctColor(p.pl))
-            KV("Hoy", eurSigned(p.dayEur), pctColor(p.dayEur))
-            if (abs(p.fifo.realizedEur) > 0.005) KV("Plusvalía realizada", eurSigned(p.fifo.realizedEur), pctColor(p.fifo.realizedEur))
-            if (!a.isFund) {
-                Gap()
-                Text("Objetivo para vender: +${"%.0f".format(thr)}%", style = MaterialTheme.typography.bodySmall, color = Muted)
-                HBar((p.plPct / thr).toFloat(), if (p.plPct >= thr) Up else if (p.plPct < 0) Down else Warn)
-                Text(if (p.plPct >= thr) "Objetivo alcanzado" else "Faltan ${"%.1f".format(thr - p.plPct)} puntos",
-                    style = MaterialTheme.typography.labelSmall, color = Muted)
-            }
-        }
-    }
     if (!a.isFund) item {
         val rec = Finance.personal(b?.signal, if (p?.held == true) p.plPct else null, thr, p?.held == true, maxLoss)
         SectionCard("Recomendación", trailing = { TextButton(onAnalysis) { Text("Ver por qué") } }) {
@@ -309,14 +303,14 @@ private fun LazyListScope.resumenTab(a: AssetEntity, p: Position?, b: BAsset?, d
                 f.targetMean?.let { KV("Precio objetivo medio", "${num(it)} ${f.currency ?: ""}", hint = "Rango ${num(f.targetLow)} – ${num(f.targetHigh)}") }
                 f.nextEarnings?.let { KV("Próximos resultados", it.take(10)) }
                 KV("Rango 52 semanas", "${num(f.low52)} – ${num(f.high52)}")
-                f.dividendYield?.let { KV("Rentabilidad por dividendo", "%.2f%%".format(if (it > 1) it else it * 100)) }
+                f.dividendYield?.let { KV("Rentabilidad por dividendo", "%.2f %%".format(it)) }
                 f.sector?.let { KV("Sector", listOfNotNull(it, f.industry).joinToString(" · ")) }
                 f.peComment?.let { Gap(6); Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
     if (b == null && !a.isFund) item {
-        SectionCard { Text("El análisis aparecerá tras la próxima ejecución del servidor (cada ~15 min). Configúralo en Ajustes si aún no lo has hecho.", color = Muted) }
+        SectionCard { Text("El análisis aparecerá tras la próxima ejecución del servidor Configúralo en Ajustes si aún no lo has hecho.", color = Muted) }
     }
 }
 
@@ -450,6 +444,13 @@ private fun LazyListScope.newsTab(news: List<com.javier.finanzas.data.BNews>, as
     items(news, key = { it.id }) { n ->
         com.javier.finanzas.ui.components.NewsCard(n) { t -> assets.firstOrNull { it.backendSymbol == t }?.name ?: t }
     }
+}
+
+@Composable
+private fun FundInside(f: com.javier.finanzas.data.BFundOut) = SectionCard("Qué lleva dentro") {
+    val top = f.topHoldings.take(8)
+    val max = top.maxOf { it.weight }
+    top.forEachIndexed { i, h -> com.javier.finanzas.ui.components.ShareRow(h.name, h.weight, max, com.javier.finanzas.ui.theme.Palette[i % com.javier.finanzas.ui.theme.Palette.size]) }
 }
 
 private fun LazyListScope.fundTodayTab(
