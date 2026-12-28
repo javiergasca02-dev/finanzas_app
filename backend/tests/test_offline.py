@@ -197,6 +197,11 @@ def test_llm_fallback():
         assert "groq" not in ch.available() and "groq" not in ch.exhausted  # pausa, no descarte
         R429 = R(429, {"error": "Please try again in 1m5.5s"})
         assert llm._retry_after(R429) == 65.5 and llm._retry_after(R(429, {"error": "x"})) == 60
+        # si la única IA está en pausa, espera y vuelve a preguntar
+        ch3 = llm.LLMChain(order=["groq"])
+        seq = iter([R(429, {"error": "rate limit, try again in 2s"}), R(200, {"choices": [{"message": {"content": "hola"}}]})])
+        requests.post = lambda *a, **k: next(seq)
+        assert ch3.chat([{"role": "user", "content": "x"}])[0] == "hola"
         # una respuesta cortada no descarta a la IA para el resto de la ejecución
         ch2 = llm.LLMChain(order=["cerebras"])
         answers = iter(['{"a": 1, "b', '{"ok": 1}'])

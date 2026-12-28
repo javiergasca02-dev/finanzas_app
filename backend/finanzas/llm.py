@@ -116,6 +116,7 @@ class LLMChain:
         self.cooling: dict[str, float] = {}  # límite por minuto: vuelve a estar disponible a esa hora
         self.bad_json: dict[str, int] = {}
         self._waited = 0.0
+        self._neterr: dict[str, int] = {}
         self.stats: dict[str, dict] = {}
         self.calls = 0
         self.max_calls = int(os.environ.get("LLM_MAX_CALLS", "40"))
@@ -131,7 +132,7 @@ class LLMChain:
         if not keyed or any(p in self.available() for p in keyed):
             return
         wait = min(self.cooling.get(p, 0) for p in keyed) - time.time()
-        if 0 < wait <= 90 and self._waited + wait <= 300:
+        if 0 < wait <= 90 and self._waited + wait <= 420:
             self._waited += wait
             time.sleep(wait + 0.5)
 
@@ -200,6 +201,18 @@ class LLMChain:
 
     # ---------------------------------------------------------------- llamada
     def chat(self, messages: list[dict], temperature: float = 0.2, max_tokens: int = 2500, skip: set[str] | None = None) -> tuple[str, str]:
+        """Pregunta a la primera IA disponible; si todas están en pausa por el límite por minuto, espera y repite."""
+        for attempt in range(3):
+            try:
+                return self._chat_once(messages, temperature, max_tokens, skip)
+            except LLMUnavailable:
+                waited = self._waited
+                self._wait_for_cooling()
+                if attempt == 2 or self._waited == waited:
+                    raise
+        raise LLMUnavailable("Ninguna IA gratuita disponible ahora mismo")
+
+    def _chat_once(self, messages: list[dict], temperature: float, max_tokens: int, skip: set[str] | None) -> tuple[str, str]:
         """Devuelve (texto, "proveedor/modelo"). Lanza LLMUnavailable si todas fallan."""
         if self.calls >= self.max_calls:
             raise LLMUnavailable("Límite de llamadas por ejecución alcanzado")
@@ -234,7 +247,11 @@ class LLMChain:
                 except requests.RequestException as e:
                     log.warning("%s/%s error de red: %s", name, model, e)
                     self._stat(name, "fail")
-                    self.exhausted.add(name)
+                    self._neterr[name] = self._neterr.get(name, 0) + 1
+                    if self._neterr[name] >= 4:
+                        self.exhausted.add(name)
+                    else:
+                        self.cooling[name] = time.time() + 20  # un tropiezo de red no la descarta
                     break
                 if r.status_code == 200:
                     try:
