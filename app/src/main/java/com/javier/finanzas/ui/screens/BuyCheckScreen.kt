@@ -164,6 +164,7 @@ fun BuyCheckContent(p: Position, positions: List<Position>, backend: BackendOutp
         if (f != null) item {
             SectionCard {
                 Expandable("Más valores") {
+                    b.dataSymbol?.takeIf { it != p.asset.backendSymbol }?.let { KV("Cuentas y analistas de", it, hint = "Cotización principal de la empresa") }
                     KV("PER", num(f.pe, 1), hint = "Años de beneficio que pagas")
                     KV("PER futuro", num(f.forwardPe, 1), hint = "Con los beneficios que se esperan")
                     KV("PEG", num(f.peg), hint = "Menos de 1, barato para lo que crece; más de 2, caro")
@@ -175,8 +176,8 @@ fun BuyCheckContent(p: Position, positions: List<Position>, backend: BackendOutp
                     f.dividendYield?.let { KV("Dividendo", "${num(it)} %") }
                     f.beta?.let { KV("Beta", num(it), hint = "1 = se mueve como el mercado") }
                     KV("Rango de 52 semanas", "${num(f.low52)} – ${num(f.high52)} ${f.currency ?: ""}")
-                    b.technical?.levels?.filter { it.kind == "soporte" }?.maxByOrNull { it.price }?.let { KV("Soporte más cercano", "${num(it.price)} ${f.currency ?: ""}", hint = "Zona donde ya frenó antes (${it.touches} veces)") }
-                    b.technical?.levels?.filter { it.kind == "resistencia" }?.minByOrNull { it.price }?.let { KV("Resistencia más cercana", "${num(it.price)} ${f.currency ?: ""}", hint = "Zona que ya le costó superar (${it.touches} veces)") }
+                    b.technical?.levels?.filter { it.kind == "soporte" }?.maxByOrNull { it.price }?.let { KV("Soporte más cercano", "${num(it.price)} ${p.quote?.currency ?: ""}", hint = "Zona donde ya frenó antes (${it.touches} veces)") }
+                    b.technical?.levels?.filter { it.kind == "resistencia" }?.minByOrNull { it.price }?.let { KV("Resistencia más cercana", "${num(it.price)} ${p.quote?.currency ?: ""}", hint = "Zona que ya le costó superar (${it.touches} veces)") }
                 }
             }
         }
@@ -198,7 +199,7 @@ private fun warnings(p: Position, positions: List<Position>, backend: BackendOut
         out += false to "Tu fondo ya tiene ${eur(it.viaFunds)} en esta empresa."
     }
     val f = b?.fundamentals
-    val price = b?.technical?.price
+    val price = b?.analysts?.price ?: b?.technical?.price
     if (f?.high52 != null && f.low52 != null && price != null && f.high52 > f.low52) {
         val pos = (price - f.low52) / (f.high52 - f.low52) * 100
         if (pos > 90) out += false to "Está cerca de su máximo del año."

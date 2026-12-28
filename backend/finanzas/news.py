@@ -285,7 +285,7 @@ SYSTEM = (
 )
 
 
-def classify(clusters: list[dict], portfolio: list[dict], entornos: dict, llm: LLMChain, batch: int = 12) -> None:
+def classify(clusters: list[dict], portfolio: list[dict], entornos: dict, llm: LLMChain, batch: int = 15) -> None:
     """Añade a cada cluster: tickers, relation, category, sentiment, impact, summary_es, why_es, figures."""
     ctx_lines = []
     for s in portfolio:

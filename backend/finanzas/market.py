@@ -187,6 +187,45 @@ def overnight(symbol: str, inf: dict | None = None) -> dict:
     return out
 
 
+_LEGAL = {"inc", "corp", "corporation", "co", "company", "ltd", "limited", "plc", "sa", "ag", "nv", "se", "the", "group", "holding", "holdings",
+          "class", "adr", "ads", "registered", "shares", "common", "stock", "de", "spa", "oyj", "ab", "asa", "as", "a", "b", "c"}
+_MAIN = ["NMS", "NYQ", "NGM", "NCM", "ASE", "MCE", "PAR", "AMS", "GER", "MIL", "LSE", "EBS", "BRU", "LIS", "STO", "CPH", "HEL", "OSL", "TOR", "JPX", "HKG"]
+
+
+def _words(name: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in _LEGAL]
+
+
+def has_accounts(i: dict) -> bool:
+    return bool(i.get("recommendationMean") or i.get("numberOfAnalystOpinions")) or (bool(i.get("trailingPE") or i.get("forwardPE")) and bool(i.get("totalRevenue")))
+
+
+def main_listing(symbol: str, name: str) -> str | None:
+    """Cotización principal de la misma empresa cuando la guardada (p. ej. una bolsa alemana) no trae cuentas ni analistas."""
+    want = _words(name)
+    if not want:
+        return None
+    try:
+        quotes = yf.Search(" ".join(want[:3]), max_results=12).quotes or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("Búsqueda de la cotización principal: %s", e)
+        return None
+    ok = []
+    for q in quotes:
+        got = _words(q.get("longname") or q.get("shortname") or "")
+        # la primera palabra del nombre debe coincidir, y la segunda también si ambas existen
+        if q.get("quoteType") != "EQUITY" or q.get("symbol") == symbol or not got or got[0] != want[0]:
+            continue
+        if len(want) > 1 and len(got) > 1 and got[1] != want[1]:
+            continue
+        if q.get("exchange") in _MAIN:
+            ok.append((_MAIN.index(q["exchange"]), q["symbol"]))
+    for _, cand in sorted(ok)[:4]:
+        if has_accounts(info(cand)):
+            return cand
+    return None
+
+
 def search_symbol(query: str) -> str | None:
     """Resuelve un ISIN o nombre a símbolo de Yahoo."""
     try:

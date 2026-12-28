@@ -146,6 +146,23 @@ def test_news_expiry():
     print("OK caducidad")
 
 
+def test_main_listing():
+    class S:
+        def __init__(self, q, max_results=0):
+            self.quotes = [{"symbol": "NVD.F", "quoteType": "EQUITY", "exchange": "FRA", "longname": "NVIDIA Corporation"},
+                           {"symbol": "NVDL", "quoteType": "ETF", "exchange": "NMS", "longname": "GraniteShares NVDA"},
+                           {"symbol": "NVEC", "quoteType": "EQUITY", "exchange": "NMS", "longname": "NVE Corporation"},
+                           {"symbol": "NVDA", "quoteType": "EQUITY", "exchange": "NMS", "longname": "NVIDIA Corporation"}]
+    old = market.yf.Search, market.info
+    market.yf.Search, market.info = S, lambda s: {"recommendationMean": 1.5}
+    try:
+        assert market.main_listing("NVD.SG", "NVIDIA Corp.") == "NVDA"
+        assert market.main_listing("X", "Banco Santander SA") is None
+    finally:
+        market.yf.Search, market.info = old
+    print("OK cotización principal")
+
+
 def test_llm_fallback():
     """Si el primer proveedor da 429, debe pasar al siguiente."""
     import requests
@@ -188,4 +205,5 @@ def test_llm_fallback():
 if __name__ == "__main__":
     test_llm_fallback()
     test_news_expiry()
+    test_main_listing()
     test_end_to_end()

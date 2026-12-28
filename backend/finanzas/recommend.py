@@ -59,7 +59,7 @@ def signal(symbol: str, tech: dict | None, fund: dict | None, news: list[dict]) 
             label = {1: "compra fuerte", 2: "compra", 3: "mantener", 4: "venta", 5: "venta fuerte"}.get(round(am), "")
             (reasons if am < 2.6 else risks if am > 3.4 else reasons).append(
                 f"Consenso de {int(fund.get('analyst_count') or 0)} analistas: {am:.1f}/5 ({label}).")
-        price = (tech or {}).get("price")
+        price = fund.get("ref_price") or (tech or {}).get("price")
         tgt = fund.get("target_mean")
         if price and tgt:
             up = (tgt / price - 1)

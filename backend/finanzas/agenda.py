@@ -202,7 +202,8 @@ def build(stocks: list[dict], funds: dict, funds_cache: dict, state: dict) -> li
         for h in (fa.get("top_holdings") or [])[:15]:
             names.setdefault(h["symbol"], (h["name"], "fondo", h["weight"]))
     with ThreadPoolExecutor(max_workers=6) as ex:
-        data = dict(zip(names, ex.map(lambda s: _cached_company(s, cache), names)))
+        src = {s["symbol"]: s.get("data_symbol") or s["symbol"] for s in stocks}
+        data = dict(zip(names, ex.map(lambda s: _cached_company(src.get(s, s), cache), names)))
 
     today, end = _today(), _today() + timedelta(days=HORIZON_DAYS)
     ev: list[dict] = []

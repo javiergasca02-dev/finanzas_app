@@ -101,14 +101,26 @@ def analyze_stock(stock: dict, state: dict) -> dict:
     out: dict = {"symbol": sym, "name": stock.get("name") or inf.get("longName") or sym}
     fcache = state.setdefault("fund_cache", {})
     fc = fcache.get(sym)
-    if not fc or "analysts" not in fc or time.time() - fc["ts"] > 6 * 3600:
-        fc = {"ts": time.time(), "data": market.fundamentals(sym, inf), "analysts": analysts.fetch(sym)}
+    if not fc or "data_symbol" not in fc or time.time() - fc["ts"] > 6 * 3600:
+        # si esta cotización no trae cuentas ni analistas, se toman de la cotización principal de la empresa
+        src, src_inf = sym, inf
+        if not market.has_accounts(inf) and inf.get("quoteType") != "ETF":
+            links = state.setdefault("main_listing", {})
+            ln = links.get(sym)
+            if not ln or time.time() - ln["ts"] > (30 if ln["to"] else 2) * 86400:
+                ln = links[sym] = {"ts": time.time(), "to": market.main_listing(sym, stock.get("name") or inf.get("longName") or "")}
+            if ln["to"]:
+                src, src_inf = ln["to"], market.info(ln["to"])
+        data = market.fundamentals(src, src_inf)
+        data["ref_price"] = market.clean(src_inf.get("regularMarketPrice") or src_inf.get("currentPrice"))
+        fc = {"ts": time.time(), "data": data, "analysts": analysts.fetch(src), "data_symbol": src}
         fcache[sym] = fc
     out["fundamentals"] = fc["data"]
+    out["data_symbol"] = fc["data_symbol"]
     out["overnight"] = market.overnight(sym, inf)
     df = market.history(sym, period="2y", interval="1d")
     out["technical"] = technical.analyze(df)
-    out["analysts"] = analysts.assess(fc["analysts"], fc["data"], (out["technical"] or {}).get("price"))
+    out["analysts"] = analysts.assess(fc["analysts"], fc["data"], fc["data"].get("ref_price") or (out["technical"] or {}).get("price"))
     out["scorecard"] = analysts.scorecard(fc["data"], out["technical"], out["analysts"])
     return out
 
@@ -121,7 +133,7 @@ def narrative(sym: str, a: dict, rel_news: list[dict], state: dict, llm: LLMChai
     key_data = {
         "score": t.get("score"), "bias": t.get("bias"), "action": s.get("action"),
         "pats": [p["name"] for p in t.get("patterns", []) if p["status"] == "identificado"],
-        "news": [n["id"] for n in rel_news[:5]], "day": now_mad().strftime("%Y-%m-%d"),
+        "news": [n["id"] for n in rel_news[:5]], "day": now_mad().strftime("%Y-%m-%d" if a.get("role") == "cartera" else "%G-%V"),
         "move": round(((a.get("overnight") or {}).get("regular_change_pct") or 0) / 1.5),
     }
     h = _hash(key_data)
@@ -407,7 +419,8 @@ def run(cfg: dict, state: dict) -> dict:
     out["news"] = keep[:250]
 
     # 5) señal y narrativa por acción
-    for sym, a in out["assets"].items():
+    prio = {"cartera": 0, "consulta": 1}
+    for sym, a in sorted(out["assets"].items(), key=lambda kv: prio.get(kv[1].get("role"), 2)):
         a["signal"] = signal(sym, a.get("technical"), a.get("fundamentals"), out["news"])
         rel = sorted([n for n in out["news"] if sym in (n.get("tickers") or [])], key=lambda n: -n.get("score", 0))
         a["news_ids"] = [n["id"] for n in rel[:30]]
@@ -426,7 +439,8 @@ def run(cfg: dict, state: dict) -> dict:
 
     # 7) agenda de los próximos días
     try:
-        out["agenda"] = agenda.build(stocks, out["funds"], fc, state)
+        with_src = [{**s, "data_symbol": out["assets"][s["symbol"]].get("data_symbol")} for s in stocks]
+        out["agenda"] = agenda.build(with_src, out["funds"], fc, state)
         out["week"] = agenda.week_summary(out["agenda"], state, llm)
     except Exception as e:  # noqa: BLE001
         log.exception("Agenda: %s", e)
@@ -468,7 +482,7 @@ def run_quick(cfg: dict, state: dict, prev: dict) -> dict:
         a["news_ids"] = [n["id"] for n in rel[:30]]
         a["analysis"] = narrative(sym, a, rel, state, llm, force=True)
         out["assets"][sym] = a
-        extra = [e for e in agenda.build([s], {}, {}, state) if e.get("ticker") == sym]
+        extra = [e for e in agenda.build([{**s, "data_symbol": a.get("data_symbol")}], {}, {}, state) if e.get("ticker") == sym]
         out["agenda"] = sorted(out.get("agenda", []) + extra, key=lambda e: e["date"])
     return out
 
@@ -561,6 +575,8 @@ def main(argv=None):
     if os.environ.get("DEBUG_PLAIN") == "1":
         (out_dir / "latest.debug.json").write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str))
     out.setdefault("funds", {})
+    log.info("Cotización principal usada en %d valores; sin analistas: %s", sum(1 for k, a in out["assets"].items() if a.get("data_symbol") not in (None, k)),
+             [f"{a.get('role')}/{'cuentas' if (a.get('fundamentals') or {}).get('pe') else 'sin cuentas'}" for a in out["assets"].values() if not a.get("analysts")])
     log.info("Listo en %.1fs: %d activos (%d con analistas), %d noticias, %d fondos (%d con sectores), %d alertas, %d citas %s",
              out["run_seconds"], len(out["assets"]), sum(1 for a in out["assets"].values() if a.get("analysts")), len(out["news"]),
              len(out["funds"]), sum(1 for f in out["funds"].values() if f.get("sector_weights")), len(out["alerts"]), len(out["agenda"]),

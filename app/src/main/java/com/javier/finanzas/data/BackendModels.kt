@@ -111,6 +111,8 @@ data class BAsset(
     val signal: BSignal? = null,
     val analysts: BAnalysts? = null,
     val scorecard: List<BScore> = emptyList(),
+    /** Cotización de la que salen las cuentas y los analistas, si no es la tuya. */
+    @SerialName("data_symbol") val dataSymbol: String? = null,
     val analysis: JsonObject? = null,
     val entorno: JsonObject? = null,
     @SerialName("news_ids") val newsIds: List<String> = emptyList(),
