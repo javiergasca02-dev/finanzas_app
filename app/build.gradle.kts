@@ -11,31 +11,29 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.javier.finanzas"
+        // identificador nuevo: las versiones firmadas con la clave antigua (pública) no pueden sustituir a esta app
+        applicationId = "com.javier.finanzas.app"
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
     }
 
+    // La clave de firma no está en el repositorio: GitHub Actions la recibe de los secretos SIGNING_*.
+    val signingFile = System.getenv("SIGNING_FILE")?.let { file(it) }?.takeIf { it.exists() }
     signingConfigs {
-        // Firma de depuración compartida: así las versiones descargadas de GitHub se instalan
-        // encima de las anteriores sin desinstalar (ver keystore/README).
-        getByName("debug") {
-            val ks = rootProject.file("keystore/debug.keystore")
-            if (ks.exists()) {
-                storeFile = ks
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
+        if (signingFile != null) create("release") {
+            storeFile = signingFile
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "finanzas"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

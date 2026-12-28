@@ -93,7 +93,7 @@ PROVIDERS: dict[str, Provider] = {
     ),
 }
 
-DEFAULT_ORDER = ["gemini", "groq", "cerebras", "mistral", "openrouter", "huggingface", "pollinations"]
+DEFAULT_ORDER = ["gemini", "groq", "cerebras", "openrouter", "huggingface", "pollinations"]
 
 
 class LLMUnavailable(Exception):

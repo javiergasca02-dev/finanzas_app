@@ -280,10 +280,11 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 OutlinedTextField(repo, { repo = it }, Modifier.fillMaxWidth(), label = { Text("Repositorio") }, singleLine = true)
                 OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Clave de cifrado (igual que el secreto FINANZAS_KEY)") },
                     singleLine = true, visualTransformation = PasswordVisualTransformation())
+                if (pass.isNotEmpty() && pass.length < 16) Text("Frase corta: mejor 5 o más palabras al azar.", style = MaterialTheme.typography.labelSmall, color = Warn)
                 OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Token de GitHub (fine-grained)") },
                     singleLine = true, visualTransformation = PasswordVisualTransformation())
                 Text("Token con acceso solo a este repositorio y permisos Contents: Read and write + Actions: Read and write. " +
-                    "Se guarda solo en este móvil.", style = MaterialTheme.typography.labelSmall, color = Muted)
+                    "Se guarda cifrado y solo en este móvil. No lo compartas: da acceso a tu repositorio.", style = MaterialTheme.typography.labelSmall, color = Muted)
                 TextButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new"))) }) {
                     Text("Crear token en GitHub ↗")
                 }
@@ -368,7 +369,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 ToggleRow("Resumen matinal", s.notifyMorning) { v -> vm.settings.update { it.copy(notifyMorning = v) } }
             }
             SectionCard("Privacidad y datos") {
-                ToggleRow("Bloquear con huella / PIN", s.biometricLock) { v -> vm.settings.update { it.copy(biometricLock = v) } }
+                ToggleRow("Bloquear con huella / PIN", s.biometricLock) { v -> vm.settings.update { it.copy(biometricLock = v) }; vm.fullRefreshInBackground() }
+                Text("También oculta las cantidades en widgets y avisos, y no permite capturas de pantalla.", style = MaterialTheme.typography.labelSmall, color = Muted)
                 Gap()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ exportL.launch("finanzas_copia.json") }) { Text("Exportar copia") }

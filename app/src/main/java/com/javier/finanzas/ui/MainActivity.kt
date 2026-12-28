@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -66,10 +69,12 @@ import com.javier.finanzas.ui.screens.SettingsScreen
 import com.javier.finanzas.ui.theme.FinanzasTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private val pendingIntent = MutableStateFlow<Intent?>(null)
     private var unlocked = mutableStateOf(false)
+    private var leftAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +87,27 @@ class MainActivity : FragmentActivity() {
             }
         }
         if (!unlocked.value) authenticate()
+        // con el bloqueo activado, la app no se ve en capturas ni en la lista de apps recientes
+        lifecycleScope.launch {
+            container.settings.state.collect { s ->
+                if (s.biometricLock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        leftAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // vuelve a pedir la huella tras 2 minutos fuera
+        if (unlocked.value && leftAt > 0 && container.settings.current.biometricLock && SystemClock.elapsedRealtime() - leftAt > 120_000) {
+            unlocked.value = false
+            authenticate()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -111,6 +137,9 @@ private fun LockScreen(onUnlock: () -> Unit) {
         Button(onClick = onUnlock, modifier = Modifier.padding(16.dp)) { Text("Desbloquear") }
     }
 }
+
+/** Pantallas que pueden abrir los widgets y avisos; cualquier otra petición se ignora. */
+private fun isKnownRoute(r: String) = r in setOf("news", "morning", "week", "search") || Regex("buy/\\d+").matches(r)
 
 private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
@@ -156,7 +185,7 @@ private fun AppRoot(pending: MutableStateFlow<Intent?>) {
             ticker != null -> assets.firstOrNull { it.backendSymbol == ticker || it.symbol == ticker }?.let { nav.navigate("asset/${it.id}") }
                 ?: nav.navigate("news")
             route == "funds" || route == "portfolio" -> Unit // Inicio ya muestra fondos y acciones
-            route != null -> nav.navigate(route)
+            route != null && isKnownRoute(route) -> nav.navigate(route)
         }
         if (id > 0 || ticker != null || route != null) pending.value = null
     }
@@ -214,7 +243,7 @@ private fun AppNav(nav: NavHostController, vm: AppViewModel, modifier: Modifier)
                         launchSingleTop = true; restoreState = true
                     } else nav.navigate(r)
                 },
-                toggleHide = { vm.settings.update { it.copy(hideAmounts = !it.hideAmounts) } },
+                toggleHide = { vm.settings.update { it.copy(hideAmounts = !it.hideAmounts) }; vm.refreshWidgets() },
             ))
         }
         composable("portfolio?tab={tab}", arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) {

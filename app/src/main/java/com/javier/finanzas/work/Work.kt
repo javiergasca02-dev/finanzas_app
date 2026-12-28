@@ -72,7 +72,7 @@ object Refresher {
                 c.settings.markNotified(id)
                 Notifier.show(ctx, Notifier.CH_MOVES, id.hashCode(),
                     "${if (pct > 0) "🚀" else "⚡"} ${p.name} ${"%+.2f".format(pct)}%",
-                    "Movimiento brusco hoy. Valor de tu posición: ${"%.2f".format(p.value)} €", p.id)
+                    if (s.hideOutside) "Movimiento brusco hoy." else "Movimiento brusco hoy. Valor de tu posición: ${"%.2f".format(p.value)} €", p.id)
             }
         }
         // domingo por la tarde: qué viene la semana que empieza

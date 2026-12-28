@@ -84,6 +84,7 @@ data class WidgetSnapshot(
     val sharpPct: Double = 3.0,
     val briefs: List<BriefSnap> = emptyList(),
     val events: List<EventSnap> = emptyList(),
+    val hide: Boolean = false,
 )
 
 class PortfolioRepository(
@@ -232,7 +233,7 @@ class PortfolioRepository(
             .filter { it.notable }.take(8)
             .map { BriefSnap(it.assetId, it.isFund, it.title, it.changePct, it.hasWarning) }
         val snap = WidgetSnapshot(System.currentTimeMillis(), sum(AssetKind.STOCK), sum(AssetKind.FUND), assetsSnap, news, s.sharpMovePct, briefs,
-            com.javier.finanzas.domain.Insights.week(backend, 7).filter { it.role != "consulta" }.take(8).map { EventSnap(it.date, it.time, it.title, it.type, it.role == "cartera") })
+            com.javier.finanzas.domain.Insights.week(backend, 7).filter { it.role != "consulta" }.take(8).map { EventSnap(it.date, it.time, it.title, it.type, it.role == "cartera") }, s.hideOutside)
         snapFile.writeText(BackendJson.encodeToString(WidgetSnapshot.serializer(), snap))
         return snap
     }

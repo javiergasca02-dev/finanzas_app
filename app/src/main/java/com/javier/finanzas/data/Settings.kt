@@ -30,20 +30,41 @@ data class AppSettings(
     val notifyWeek: Boolean = true,
 ) {
     val backendConfigured: Boolean get() = ghOwner.isNotBlank() && ghRepo.isNotBlank() && passphrase.isNotBlank()
+    /** Con el bloqueo o el ojo activados, los widgets y avisos no muestran cantidades. */
+    val hideOutside: Boolean get() = biometricLock || hideAmounts
     val canWriteGithub: Boolean get() = backendConfigured && ghToken.isNotBlank()
 }
 
 class SettingsStore(ctx: Context) {
     private val prefs: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val box = SecretBox()
+
+    init {
+        // versiones anteriores guardaban estos dos datos sin cifrar
+        for (k in listOf("ghToken", "passphrase")) prefs.getString(k, null)?.let { old ->
+            val e = prefs.edit()
+            if (old.isNotEmpty()) e.putString(k + "Enc", box.seal(old))
+            e.remove(k).commit()
+        }
+    }
+
     private val _state = MutableStateFlow(read())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
     val current: AppSettings get() = _state.value
 
+    private fun secret(k: String): String = prefs.getString(k + "Enc", null)?.let { box.open(it) } ?: ""
+
+    private fun SharedPreferences.Editor.putSecret(k: String, v: String, old: String): SharedPreferences.Editor = when {
+        v == old -> this
+        v.isEmpty() -> remove(k + "Enc")
+        else -> putString(k + "Enc", box.seal(v))
+    }
+
     private fun read() = AppSettings(
         ghOwner = prefs.getString("ghOwner", null) ?: AppSettings().ghOwner,
         ghRepo = prefs.getString("ghRepo", null) ?: AppSettings().ghRepo,
-        ghToken = prefs.getString("ghToken", "") ?: "",
-        passphrase = prefs.getString("passphrase", "") ?: "",
+        ghToken = secret("ghToken"),
+        passphrase = secret("passphrase"),
         defaultThresholdPct = prefs.getFloat("defaultThresholdPct", 10f).toDouble(),
         sharpMovePct = prefs.getFloat("sharpMovePct", 3f).toDouble(),
         maxLossAlertPct = prefs.getFloat("maxLossAlertPct", 0f).toDouble(),
@@ -63,12 +84,13 @@ class SettingsStore(ctx: Context) {
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
-        val s = f(_state.value)
+        val old = _state.value
+        val s = f(old).let { it.copy(ghToken = it.ghToken.trim()) }
         prefs.edit()
             .putString("ghOwner", s.ghOwner.trim())
             .putString("ghRepo", s.ghRepo.trim())
-            .putString("ghToken", s.ghToken.trim())
-            .putString("passphrase", s.passphrase)
+            .putSecret("ghToken", s.ghToken, old.ghToken)
+            .putSecret("passphrase", s.passphrase, old.passphrase)
             .putFloat("defaultThresholdPct", s.defaultThresholdPct.toFloat())
             .putFloat("sharpMovePct", s.sharpMovePct.toFloat())
             .putFloat("maxLossAlertPct", s.maxLossAlertPct.toFloat())

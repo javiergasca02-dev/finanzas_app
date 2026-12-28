@@ -39,7 +39,7 @@ Suelen ser optimistas, así que la nota solo sube si destacan sobre lo habitual,
 
 - Todo lo que se guarda en el repositorio va **cifrado con AES-256-GCM** usando tu clave. El repositorio es público, pero nadie puede leer qué valores sigues.
 - Los nombres de tus valores también se **ocultan en los registros** de GitHub Actions.
-- **IAs en relevo**: Gemini → Groq → Cerebras → Mistral → OpenRouter → Hugging Face → Pollinations. Si una llega al límite gratuito, sigue la siguiente. Sin configurar ninguna clave funciona con **Pollinations** (acceso anónimo, lento y con límites), pero se recomienda añadir al menos Gemini o Groq. Si no hay ninguna IA disponible, las noticias se clasifican con reglas.
+- **IAs en relevo**: Gemini → Groq → Cerebras → OpenRouter → Hugging Face → Pollinations. Si una llega al límite gratuito, sigue la siguiente. Sin configurar ninguna clave funciona con **Pollinations** (acceso anónimo, lento y con límites), pero se recomienda añadir al menos Gemini o Groq. Si no hay ninguna IA disponible, las noticias se clasifican con reglas.
 
 ## Puesta en marcha
 
@@ -49,11 +49,13 @@ Descarga el APK desde **Releases** (o desde la pestaña *Actions → Compilar AP
 También puedes abrir el proyecto en **Android Studio** y ejecutarlo directamente.
 
 ### 2. Elegir una clave de cifrado
-Inventa una frase larga (p. ej. `mi-cartera-2026-hipopotamo-azul`). En GitHub: **Settings → Secrets and variables → Actions → New repository secret**
+Inventa una frase larga (p. ej. `cinco o más palabras al azar; no uses ningún ejemplo publicado`). En GitHub: **Settings → Secrets and variables → Actions → New repository secret**
 
 | Nombre | Valor |
 |---|---|
 | `FINANZAS_KEY` | tu frase (obligatorio) |
+
+Para publicar versiones hacen falta otros dos secretos, `SIGNING_KEYSTORE` y `SIGNING_PASSWORD` (la clave de firma; guarda una copia fuera de GitHub, sin ella no se puede actualizar la app).
 
 ### 3. (Opcional) Claves de IAs gratuitas
 Muy recomendable añadir al menos una (Gemini y Groq son las más generosas). Cuantas más añadas, más margen antes de llegar a los límites gratuitos. Todas tienen plan gratuito sin tarjeta:
@@ -62,8 +64,6 @@ Muy recomendable añadir al menos una (Gemini y Groq son las más generosas). Cu
 |---|---|
 | `GEMINI_API_KEY` | aistudio.google.com → Get API key |
 | `GROQ_API_KEY` | console.groq.com → API Keys |
-| `CEREBRAS_API_KEY` | ya no tiene plan gratuito sin tarjeta: no hace falta |
-| `MISTRAL_API_KEY` | console.mistral.ai (en dic. 2026 pedía suscripción: no hace falta) |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys (usa modelos `:free`) |
 | `HF_TOKEN` | huggingface.co → Settings → Access Tokens |
 | `POLLINATIONS_API_KEY` | enter.pollinations.ai (opcional: más límite que el acceso anónimo) |
@@ -83,6 +83,13 @@ En **Ajustes → Servidor**: usuario `javiergasca02-dev`, repositorio `finanzas_
 - **Acciones**: botón + → busca (p. ej. "NVIDIA") → elige la cotización principal (NVDA, NASDAQ) → indica compra, cantidad y precio en euros.
 - **Fondos**: pestaña Fondos → + → busca por ISIN.
 - **Widgets**: mantén pulsado el escritorio → Widgets → Finanzas.
+
+## Seguridad
+- Cantidades y precios de compra no salen del móvil. La lista de valores va cifrada (AES-256-GCM).
+- El token y la frase se guardan cifrados con el almacén seguro de Android y no entran en las copias de seguridad.
+- El token da acceso a escribir en el repositorio: no lo compartas. Cada persona debe usar su propia copia del repositorio.
+- Con el bloqueo activado, widgets y avisos no muestran cantidades y no se permiten capturas.
+- Librerías fijadas por huella y revisadas cada mes.
 
 ## Límites a tener en cuenta
 - Android solo deja actualizar en segundo plano cada **15 min**. La **sesión activa** (Ajustes) actualiza cada 1–5 min en horario de mercado, con una notificación fija y más consumo de batería.
@@ -107,7 +114,6 @@ backend/finanzas/       Análisis (Python) que corre en GitHub Actions
   funds.py              Explicación diaria de fondos
   recommend.py          Señal combinada
 .github/workflows/      backend.yml (cada 15 min) · android.yml (compila el APK)
-keystore/               Clave de firma de depuración compartida (para que las versiones se actualicen sin desinstalar)
 ```
 
 ## Publicar una versión

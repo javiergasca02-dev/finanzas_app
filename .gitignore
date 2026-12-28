@@ -11,4 +11,7 @@
 __pycache__/
 *.pyc
 /backend/out/
+*.keystore
+*.jks
+*.p12
 .kotlin/

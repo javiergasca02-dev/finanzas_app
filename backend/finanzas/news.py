@@ -91,7 +91,7 @@ def _parse_feed(url: str, tag: str, ticker: str | None, default_source: str | No
             return []
         feed = feedparser.parse(r.content)
     except Exception as e:  # noqa: BLE001
-        log.warning("Feed %s falló: %s", url[:80], e)
+        log.warning("Fuente de noticias (%s) falló: %s", tag, type(e).__name__)  # la dirección lleva nombres de empresas
         return []
     out = []
     for e in feed.entries[:40]:
@@ -161,7 +161,7 @@ def finnhub_news(symbol: str) -> list[dict]:
             })
         return out
     except Exception as e:  # noqa: BLE001
-        log.warning("finnhub(%s): %s", symbol, e)
+        log.warning("finnhub: %s", type(e).__name__)
         return []
 
 

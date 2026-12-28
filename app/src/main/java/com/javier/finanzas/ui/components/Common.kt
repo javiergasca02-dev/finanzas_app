@@ -206,7 +206,7 @@ fun NewsCard(n: BNews, nameFor: (String) -> String = { it }) {
                 n.sources.forEach { s ->
                     Text("• ${s.name} (${tierEs(s.tier)}) ↗", color = Info, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(vertical = 2.dp).clickable {
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url))) }
+                            if (s.url.startsWith("https://") || s.url.startsWith("http://")) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url))) }
                         })
                 }
                 n.classifiedBy?.let { Text("Clasificado por: $it", style = MaterialTheme.typography.labelSmall, color = Muted) }
