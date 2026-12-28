@@ -46,7 +46,9 @@ jobs:
           VERSION_NAME: ${{ steps.ver.outputs.name }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease --stacktrace --no-daemon
+          # las pruebas descargan una herramienta que a veces falla: un segundo intento
+          ./gradlew testDebugUnitTest --no-daemon || ./gradlew testDebugUnitTest --no-daemon
+          ./gradlew assembleRelease --stacktrace --no-daemon
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk "dist/finanzas-${{ steps.ver.outputs.name }}.apk"
       - uses: actions/upload-artifact@v4

@@ -74,7 +74,7 @@ PROVIDERS: dict[str, Provider] = {
     ),
     "openrouter": Provider(
         "openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY",
-        ["meta-llama/llama-3.3-70b-instruct:free", "deepseek/deepseek-chat-v3-0324:free", "google/gemma-3-27b-it:free"],
+        [],
         prefer=["llama-3.3-70b", "deepseek", "gemma", "qwen", "mistral"],
         extra_headers={"HTTP-Referer": "https://github.com/finanzas_app", "X-Title": "finanzas_app"},
         free_only=True,
@@ -113,13 +113,27 @@ class LLMChain:
         self.good_model: dict[str, str] = {}
         self._last_call: dict[str, float] = {}
         self._retries: dict[str, int] = {}
+        self.cooling: dict[str, float] = {}  # límite por minuto: vuelve a estar disponible a esa hora
+        self.bad_json: dict[str, int] = {}
+        self._waited = 0.0
         self.stats: dict[str, dict] = {}
         self.calls = 0
         self.max_calls = int(os.environ.get("LLM_MAX_CALLS", "40"))
 
     # ---------------------------------------------------------------- utilidades
     def available(self) -> list[str]:
-        return [p for p in self.order if PROVIDERS[p].usable and p not in self.exhausted]
+        now = time.time()
+        return [p for p in self.order if PROVIDERS[p].usable and p not in self.exhausted and self.cooling.get(p, 0) <= now]
+
+    def _wait_for_cooling(self) -> None:
+        """Si todas las IAs con clave están en pausa por el límite por minuto, espera a la primera (5 min como mucho en total)."""
+        keyed = [p for p in self.order if PROVIDERS[p].key and p not in self.exhausted]
+        if not keyed or any(p in self.available() for p in keyed):
+            return
+        wait = min(self.cooling.get(p, 0) for p in keyed) - time.time()
+        if 0 < wait <= 90 and self._waited + wait <= 300:
+            self._waited += wait
+            time.sleep(wait + 0.5)
 
     def only_anonymous(self) -> bool:
         av = self.available()
@@ -179,13 +193,17 @@ class LLMChain:
                 time.sleep(wait)
             self._last_call[p.name] = time.time()
         body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens}
+        if p.name == "gemini":  # razona antes de contestar y eso gasta del mismo cupo: sin margen, corta el JSON
+            body["max_tokens"] = max_tokens + 6000
+            body["reasoning_effort"] = "low"
         return requests.post(f"{p.base_url}/chat/completions", headers=self._headers(p), json=body, timeout=self.timeout)
 
     # ---------------------------------------------------------------- llamada
-    def chat(self, messages: list[dict], temperature: float = 0.2, max_tokens: int = 2500) -> tuple[str, str]:
+    def chat(self, messages: list[dict], temperature: float = 0.2, max_tokens: int = 2500, skip: set[str] | None = None) -> tuple[str, str]:
         """Devuelve (texto, "proveedor/modelo"). Lanza LLMUnavailable si todas fallan."""
         if self.calls >= self.max_calls:
             raise LLMUnavailable("Límite de llamadas por ejecución alcanzado")
+        self._wait_for_cooling()
         avail = self.available()
         if avail and all(PROVIDERS[a].keyless and not PROVIDERS[a].key for a in avail):
             # solo queda la IA anónima (1 respuesta cada 45 s): limitar para no alargar la ejecución
@@ -194,6 +212,8 @@ class LLMChain:
                 raise LLMUnavailable("Límite de la IA anónima alcanzado en esta ejecución")
         self.calls += 1
         for name in self.available():
+            if name in (skip or set()):
+                continue
             p = PROVIDERS[name]
             tried_dynamic = False
             models = self._candidates(p)
@@ -235,14 +255,28 @@ class LLMChain:
                     self._stat(name, "rate_limited")
                     others = [x for x in self.available() if x != name]
                     retries = self._retries.get(name, 0)
-                    if not others and retries < 3:  # es la última IA: esperar y reintentar
-                        self._retries[name] = retries + 1
-                        log.info("%s limitado; es la última disponible, espero y reintento", name)
-                        time.sleep(46 if p.keyless and not p.key else 20)
-                        i -= 1
-                        continue
-                    log.info("%s limitado (429), paso al siguiente proveedor", name)
+                    self._retries[name] = retries + 1
+                    pause = _retry_after(r)
+                    if p.keyless and not p.key:
+                        if not others and retries < 3:  # es la última IA: esperar y reintentar
+                            time.sleep(46)
+                            i -= 1
+                            continue
+                        self.exhausted.add(name)
+                    elif pause > 120 or retries >= 6 or "per day" in body or "perday" in body or "daily" in body:
+                        log.info("%s sin cupo por hoy, paso al siguiente proveedor", name)
+                        self.exhausted.add(name)
+                    else:
+                        log.info("%s limitado; vuelvo a probarlo en %.0f s", name, pause)
+                        self.cooling[name] = time.time() + pause
+                    break
+                if r.status_code == 402:
+                    log.info("%s ya no es gratis para esta cuenta (402)", name)
+                    self._stat(name, "fail")
                     self.exhausted.add(name)
+                    break
+                if r.status_code == 413:  # texto demasiado largo para esta IA, solo en esta llamada
+                    log.info("%s: texto demasiado largo", name)
                     break
                 if r.status_code in (401, 403) and "model" not in body:
                     log.warning("%s rechaza la clave (%s)", name, r.status_code)
@@ -268,17 +302,36 @@ class LLMChain:
             {"role": "user", "content": user},
         ]
         last_err = None
+        skip: set[str] = set()
         for _ in range(3):
-            text, who = self.chat(msgs, max_tokens=max_tokens)
+            text, who = self.chat(msgs, max_tokens=max_tokens, skip=skip)
             try:
                 return extract_json(text), who
             except ValueError as e:
                 last_err = e
-                log.info("Respuesta no JSON de %s (%d caracteres)", who, len(text))
                 prov = who.split("/")[0]
+                log.info("Respuesta no JSON de %s (%d caracteres)", who, len(text))
+                self.bad_json[prov] = self.bad_json.get(prov, 0) + 1
                 if [x for x in self.available() if x != prov]:
-                    self.exhausted.add(prov)  # que conteste otra IA
+                    skip.add(prov)  # esta pregunta, a otra IA; solo se descarta si falla a menudo
+                    if self.bad_json[prov] >= 5:
+                        self.exhausted.add(prov)
         raise LLMUnavailable(f"Respuesta no JSON: {last_err}")
+
+
+def _retry_after(r) -> float:
+    """Segundos que pide esperar la IA (cabecera Retry-After o texto «retry in 23s»). Por defecto, 60."""
+    try:
+        v = (getattr(r, "headers", None) or {}).get("retry-after")
+        if v:
+            return max(2.0, float(v))
+    except ValueError:
+        pass
+    m = re.search(r"(?:retry|try again) in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?", r.text, re.I)
+    if m and any(m.groups()):
+        h, mi, sec = (float(x) if x else 0.0 for x in m.groups())
+        return max(2.0, h * 3600 + mi * 60 + sec)
+    return 60.0
 
 
 def strip_think(text: str) -> str:

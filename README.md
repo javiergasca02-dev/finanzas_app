@@ -62,8 +62,8 @@ Muy recomendable añadir al menos una (Gemini y Groq son las más generosas). Cu
 |---|---|
 | `GEMINI_API_KEY` | aistudio.google.com → Get API key |
 | `GROQ_API_KEY` | console.groq.com → API Keys |
-| `CEREBRAS_API_KEY` | cloud.cerebras.ai → API Keys |
-| `MISTRAL_API_KEY` | console.mistral.ai (plan Experiment) |
+| `CEREBRAS_API_KEY` | ya no tiene plan gratuito sin tarjeta: no hace falta |
+| `MISTRAL_API_KEY` | console.mistral.ai (en dic. 2026 pedía suscripción: no hace falta) |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys (usa modelos `:free`) |
 | `HF_TOKEN` | huggingface.co → Settings → Access Tokens |
 | `POLLINATIONS_API_KEY` | enter.pollinations.ai (opcional: más límite que el acceso anónimo) |

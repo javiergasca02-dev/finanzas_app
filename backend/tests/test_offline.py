@@ -53,7 +53,7 @@ def fake_gather(stocks, entornos, general, full=True, drivers=None):
 
 
 class FakeLLM(llm.LLMChain):
-    def chat(self, messages, temperature=0.2, max_tokens=2500):
+    def chat(self, messages, temperature=0.2, max_tokens=2500, skip=None):
         self.calls += 1
         u = messages[-1]["content"]
         if "Noticias:" in u:
@@ -194,7 +194,14 @@ def test_llm_fallback():
         data, who = ch.chat_json("s", "u")
         assert data == {"ok": True}
         assert who == "cerebras/llama-3.3-70b", who
-        assert "groq" in ch.exhausted
+        assert "groq" not in ch.available() and "groq" not in ch.exhausted  # pausa, no descarte
+        R429 = R(429, {"error": "Please try again in 1m5.5s"})
+        assert llm._retry_after(R429) == 65.5 and llm._retry_after(R(429, {"error": "x"})) == 60
+        # una respuesta cortada no descarta a la IA para el resto de la ejecución
+        ch2 = llm.LLMChain(order=["cerebras"])
+        answers = iter(['{"a": 1, "b', '{"ok": 1}'])
+        requests.post = lambda *a, **k: R(200, {"choices": [{"message": {"content": next(answers)}}]})
+        assert ch2.chat_json("s", "u")[0] == {"ok": 1} and "cerebras" in ch2.available()
     finally:
         requests.post = old
         os.environ.pop("GROQ_API_KEY")
