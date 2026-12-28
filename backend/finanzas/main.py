@@ -101,11 +101,11 @@ def analyze_stock(stock: dict, state: dict) -> dict:
     out: dict = {"symbol": sym, "name": stock.get("name") or inf.get("longName") or sym}
     fcache = state.setdefault("fund_cache", {})
     fc = fcache.get(sym)
-    if not fc or "data_symbol" not in fc or time.time() - fc["ts"] > 6 * 3600:
-        # si esta cotización no trae cuentas ni analistas, se toman de la cotización principal de la empresa
+    if not fc or fc.get("v") != 2 or time.time() - fc["ts"] > 6 * 3600:
+        # si esta cotización no trae analistas, las cuentas y opiniones se toman de la cotización principal de la empresa
         src, src_inf = sym, inf
-        if not market.has_accounts(inf) and inf.get("quoteType") != "ETF":
-            links = state.setdefault("main_listing", {})
+        if not market.has_analysts(inf) and inf.get("quoteType") != "ETF":
+            links = state.setdefault("main_listing2", {})
             ln = links.get(sym)
             if not ln or time.time() - ln["ts"] > (30 if ln["to"] else 2) * 86400:
                 ln = links[sym] = {"ts": time.time(), "to": market.main_listing(sym, stock.get("name") or inf.get("longName") or "")}
@@ -113,7 +113,7 @@ def analyze_stock(stock: dict, state: dict) -> dict:
                 src, src_inf = ln["to"], market.info(ln["to"])
         data = market.fundamentals(src, src_inf)
         data["ref_price"] = market.clean(src_inf.get("regularMarketPrice") or src_inf.get("currentPrice"))
-        fc = {"ts": time.time(), "data": data, "analysts": analysts.fetch(src), "data_symbol": src}
+        fc = {"ts": time.time(), "data": data, "analysts": analysts.fetch(src), "data_symbol": src, "v": 2}
         fcache[sym] = fc
     out["fundamentals"] = fc["data"]
     out["data_symbol"] = fc["data_symbol"]

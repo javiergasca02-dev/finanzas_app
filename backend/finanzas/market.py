@@ -196,12 +196,12 @@ def _words(name: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", (name or "").lower()) if w not in _LEGAL]
 
 
-def has_accounts(i: dict) -> bool:
-    return bool(i.get("recommendationMean") or i.get("numberOfAnalystOpinions")) or (bool(i.get("trailingPE") or i.get("forwardPE")) and bool(i.get("totalRevenue")))
+def has_analysts(i: dict) -> bool:
+    return bool(i.get("recommendationMean") or i.get("numberOfAnalystOpinions"))
 
 
 def main_listing(symbol: str, name: str) -> str | None:
-    """Cotización principal de la misma empresa cuando la guardada (p. ej. una bolsa alemana) no trae cuentas ni analistas."""
+    """Cotización principal de la misma empresa cuando la guardada (p. ej. una bolsa alemana) no trae analistas."""
     want = _words(name)
     if not want:
         return None
@@ -221,7 +221,7 @@ def main_listing(symbol: str, name: str) -> str | None:
         if q.get("exchange") in _MAIN:
             ok.append((_MAIN.index(q["exchange"]), q["symbol"]))
     for _, cand in sorted(ok)[:4]:
-        if has_accounts(info(cand)):
+        if has_analysts(info(cand)):
             return cand
     return None
 
