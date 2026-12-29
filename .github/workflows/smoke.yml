@@ -13,11 +13,11 @@ jobs:
           mkdir -p /tmp/c && cp app/build/capturas/*.png /tmp/c/
           git config user.name ci; git config user.email ci@example.com; git checkout --orphan capturas-android; git rm -rfq --cached .; mkdir -p capturas; cp /tmp/c/*.png capturas/; git add -f capturas; git commit -qm capturas; git push -f origin capturas-android
   ios:
-    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15-intel, macos-15] } }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - run: which xcodegen || brew install xcodegen; cd ios && xcodegen
+      - run: bash ios/ci/proyecto.sh
       - run: bash ios/ci/simulador.sh capturas
       - run: bash ios/ci/ipa.sh 2.1.0
       - if: always()
