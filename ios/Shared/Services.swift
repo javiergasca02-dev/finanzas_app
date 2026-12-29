@@ -105,15 +105,15 @@ enum Range: String, CaseIterable, Identifiable {
     }
 }
 
-struct Chart {
+struct RawChart {
     var currency = "EUR"; var price: Double?; var prev: Double?; var state: String?; var pts: [Pt] = []; var start: Double?; var end: Double?
 }
-struct EurSeries { var pts: [Pt]; var prevEur: Double?; var fx: Double; var raw: Chart }
+struct EurSeries { var pts: [Pt]; var prevEur: Double?; var fx: Double; var raw: RawChart }
 struct Found: Identifiable { let symbol, name: String; let exchange, type: String?; var id: String { symbol } }
 
 actor Market {
     static let shared = Market()
-    private var cache: [String: (Date, Chart)] = [:]
+    private var cache: [String: (Date, RawChart)] = [:]
 
     private func get(_ url: String) async throws -> J {
         guard let u = URL(string: url) else { throw AppError("Dirección no válida") }
@@ -125,10 +125,10 @@ actor Market {
     }
     private func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
 
-    static func parse(_ j: J) -> Chart? {
+    static func parse(_ j: J) -> RawChart? {
         guard let r = j["chart"]["result"].a.first else { return nil }
         let m = r["meta"], ts = r["timestamp"].a, cl = r["indicators"]["quote"].a.first?["close"].a ?? []
-        var c = Chart()
+        var c = RawChart()
         c.currency = m["currency"].s ?? "EUR"; c.price = m["regularMarketPrice"].d; c.prev = m["chartPreviousClose"].d ?? m["previousClose"].d
         c.state = m["marketState"].s
         c.start = m["currentTradingPeriod"]["regular"]["start"].d; c.end = m["currentTradingPeriod"]["regular"]["end"].d
@@ -136,7 +136,7 @@ actor Market {
         return c
     }
 
-    func chart(_ sym: String, range: String, interval: String, pre: Bool = false, ttl: Double) async throws -> Chart {
+    func chart(_ sym: String, range: String, interval: String, pre: Bool = false, ttl: Double) async throws -> RawChart {
         #if targetEnvironment(simulator)
         if Demo.on { return Demo.chart(sym, range) }
         #endif
@@ -162,7 +162,7 @@ actor Market {
         default: return (c.uppercased() + "EUR=X", 1)
         }
     }
-    static func convert(_ c: Chart, fx: [Pt], fxNow: Double, factor: Double) -> EurSeries {
+    static func convert(_ c: RawChart, fx: [Pt], fxNow: Double, factor: Double) -> EurSeries {
         func rate(_ t: Double) -> Double {
             guard let f = fx.first else { return fxNow }
             if t < f.t { return f.v * factor }

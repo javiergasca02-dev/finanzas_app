@@ -9,11 +9,11 @@ enum Demo {
         "0PF": (14.2, 0.42, 12.1), "NVDA": (121, -3.8, 96), "SAN.MC": (10.7, 1.1, 7.6), "ASML.AS": (1298, 0.9, 980), "IBE.MC": (17.9, -0.4, 16.8),
         "ITX.MC": (51, 0.2, 47), "PLTR": (176, 2.3, 120), "NVO": (44, -1.2, 60), "RKLB": (61, 4.2, 25), "SXR8.DE": (640, 0.4, 560)]
 
-    static func chart(_ s: String, _ range: String) -> Chart {
+    static func chart(_ s: String, _ range: String) -> RawChart {
         let (p, d, y) = px[s] ?? (100, 0.5, 90), now = Date().timeIntervalSince1970
         let span: Double = ["1d": 28_800, "5d": 432_000, "1mo": 2_592_000, "6mo": 15_552_000, "1y": 31_536_000][range] ?? 63_072_000
         let from = range == "1d" ? p / (1 + d / 100) : p + (y - p) * min(1, span / 31_536_000), n = 100
-        var c = Chart(); c.price = p; c.prev = p / (1 + d / 100); c.state = "REGULAR"; c.start = now - 28_800; c.end = now + 3600
+        var c = RawChart(); c.price = p; c.prev = p / (1 + d / 100); c.state = "REGULAR"; c.start = now - 28_800; c.end = now + 3600
         c.pts = (0..<n).map { i in
             let f = Double(i) / Double(n - 1), w = sin(Double(i) * 0.55) + sin(Double(i) * 0.21) * 1.5
             return Pt(t: now - span * (1 - f), v: from + (p - from) * f + w * p * (range == "1d" ? 0.0011 : 0.009) * (1 - pow(f, 12)))
