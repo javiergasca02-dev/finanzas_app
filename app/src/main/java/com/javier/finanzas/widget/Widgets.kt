@@ -102,11 +102,11 @@ private fun SummaryContent(title: String, s: SummarySnap?, snap: WidgetSnapshot,
             return@Column
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(if (snap.hide) "•••• €" else eur(s.value), style = TextStyle(color = WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold))
+            Text(eur(s.value), style = TextStyle(color = WHITE, fontSize = 20.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(8.dp))
             Text("${pct(s.dayPct)} hoy${if (s.estimated) " (est.)" else ""}", style = TextStyle(color = pctColor(s.dayPct), fontSize = 13.sp, fontWeight = FontWeight.Bold))
         }
-        Text(if (snap.hide) "Total ${pct(s.plPct)}" else "Total ${if (s.plEur >= 0) "+" else ""}${eur(s.plEur)} (${pct(s.plPct)})", style = TextStyle(color = pctColor(s.plPct), fontSize = 11.sp))
+        Text("Total ${if (s.plEur >= 0) "+" else ""}${eur(s.plEur)} (${pct(s.plPct)})", style = TextStyle(color = pctColor(s.plPct), fontSize = 11.sp))
         val wPx = ((size.width.value - 24) * 2.5f).toInt()
         val showList = size.height.value > 170
         val chartH = if (showList) 56f else (size.height.value - 92f).coerceAtLeast(30f)

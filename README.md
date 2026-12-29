@@ -88,7 +88,7 @@ En **Ajustes → Servidor**: usuario `javiergasca02-dev`, repositorio `finanzas_
 - Cantidades y precios de compra no salen del móvil. La lista de valores va cifrada (AES-256-GCM).
 - El token y la frase se guardan cifrados con el almacén seguro de Android y no entran en las copias de seguridad.
 - El token da acceso a escribir en el repositorio: no lo compartas. Cada persona debe usar su propia copia del repositorio.
-- Con el bloqueo activado, widgets y avisos no muestran cantidades y no se permiten capturas.
+- Bloqueo opcional con huella o contraseña al entrar en la app. Los widgets siempre se ven.
 - Librerías fijadas por huella y revisadas cada mes.
 
 ## Límites a tener en cuenta

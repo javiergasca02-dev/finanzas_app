@@ -369,8 +369,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 ToggleRow("Resumen matinal", s.notifyMorning) { v -> vm.settings.update { it.copy(notifyMorning = v) } }
             }
             SectionCard("Privacidad y datos") {
-                ToggleRow("Bloquear con huella / PIN", s.biometricLock) { v -> vm.settings.update { it.copy(biometricLock = v) }; vm.fullRefreshInBackground() }
-                Text("También oculta las cantidades en widgets y avisos, y no permite capturas de pantalla.", style = MaterialTheme.typography.labelSmall, color = Muted)
+                ToggleRow("Pedir huella o contraseña al entrar", s.biometricLock) { v -> vm.settings.update { it.copy(biometricLock = v) } }
+                Text("Opcional. Solo protege la entrada a la app: los widgets siguen a la vista y actualizándose.", style = MaterialTheme.typography.labelSmall, color = Muted)
                 Gap()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ exportL.launch("finanzas_copia.json") }) { Text("Exportar copia") }

@@ -30,8 +30,6 @@ data class AppSettings(
     val notifyWeek: Boolean = true,
 ) {
     val backendConfigured: Boolean get() = ghOwner.isNotBlank() && ghRepo.isNotBlank() && passphrase.isNotBlank()
-    /** Con el bloqueo o el ojo activados, los widgets y avisos no muestran cantidades. */
-    val hideOutside: Boolean get() = biometricLock || hideAmounts
     val canWriteGithub: Boolean get() = backendConfigured && ghToken.isNotBlank()
 }
 

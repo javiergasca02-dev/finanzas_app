@@ -224,11 +224,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { _message.value = "Error al importar: ${it.message}" }
     }
 
-    /** Repinta los widgets con lo que ya hay (p. ej. al ocultar cantidades). */
-    fun refreshWidgets() = viewModelScope.launch {
-        runCatching { c.portfolio.buildSnapshot(_backend.value); com.javier.finanzas.widget.Widgets.updateAll(getApplication()) }
-    }
-
     fun fullRefreshInBackground() = viewModelScope.launch {
         runCatching { Refresher.run(getApplication()) }.onSuccess { (_, b) -> b?.let { _backend.value = it } }
     }
