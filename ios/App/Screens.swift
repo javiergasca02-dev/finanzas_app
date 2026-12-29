@@ -86,7 +86,11 @@ struct BriefRow: View {
 // MARK: - Cartera
 struct PortfolioView: View {
     @EnvironmentObject var st: Store
-    @State private var tab = 0, by = 0, months = 0, ev = Market.Evolution(), fix: Lot?
+    @State private var tab = 0
+    @State private var by = 0
+    @State private var months = 0
+    @State private var ev = Market.Evolution()
+    @State private var fix: Lot?
     var body: some View {
         Page {
             Picker("Vista", selection: $tab) { Text("Reparto").tag(0); Text("Evolución").tag(1); Text("Historial").tag(2) }.pickerStyle(.segmented)
@@ -290,7 +294,15 @@ struct TradeSheet: View {
     @EnvironmentObject var st: Store; @Environment(\.dismiss) var close
     var assetId: Int64?; var type0 = "BUY"; var lot: Lot?
     @State private var id: Int64 = 0
-    @State private var type = "BUY", q = "", price = "", fee = "", byTotal = false, touched = false, date = Date(), ready = false, confirm = false
+    @State private var type = "BUY"
+    @State private var q = ""
+    @State private var price = ""
+    @State private var fee = ""
+    @State private var byTotal = false
+    @State private var touched = false
+    @State private var date = Date()
+    @State private var ready = false
+    @State private var confirm = false
     private var p: Position? { st.pos(id) }
     private var others: [Lot] { (p?.lots ?? []).filter { $0.id != lot?.id } }
     private var day: Int64 { Finance.day(date.timeIntervalSince1970) }
@@ -377,7 +389,8 @@ struct AddTradeButton: View {
 struct EditSheet: View {
     @EnvironmentObject var st: Store; @Environment(\.dismiss) var close
     @State var a: Asset
-    @State private var thr = "", ana = ""
+    @State private var thr = ""
+    @State private var ana = ""
     var body: some View {
         NavigationStack {
             Form {
@@ -430,7 +443,10 @@ struct BuyView: View {
 // MARK: - Buscar
 struct SearchView: View {
     @EnvironmentObject var st: Store
-    @State private var q = "", res: [Found] = [], msg: String?, busy = false
+    @State private var q = ""
+    @State private var res: [Found] = []
+    @State private var msg: String?
+    @State private var busy = false
     var body: some View {
         List {
             if q.isEmpty { Section { Text("Escribe el nombre, el símbolo o el ISIN. «Analizar» la mira a fondo y se quita sola a los 2 días.").foregroundStyle(.secondary) } }
@@ -462,7 +478,13 @@ struct SearchView: View {
 // MARK: - Ajustes
 struct SettingsView: View {
     @EnvironmentObject var st: Store
-    @State private var token = Keychain.get("token"), pass = Keychain.get("frase"), status: String?, pick = false, pending: Data?, thr = "", sharp = ""
+    @State private var token = Keychain.get("token")
+    @State private var pass = Keychain.get("frase")
+    @State private var status: String?
+    @State private var pick = false
+    @State private var pending: Data?
+    @State private var thr = ""
+    @State private var sharp = ""
     var body: some View {
         Form {
             Section { Toggle("Pedir Face ID o código al entrar", isOn: Binding(get: { st.settings.lock }, set: { st.setLock($0) })) } header: { Text("Acceso") } footer: { Text("Opcional. Solo protege la entrada a la app: los widgets siguen a la vista y actualizándose.") }
