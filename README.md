@@ -22,12 +22,6 @@ App Android personal para seguir una cartera de **acciones (Trade Republic)** y 
 ### Cómo se valora a los analistas
 Suelen ser optimistas, así que la nota solo sube si destacan sobre lo habitual, hay margen de precio y su opinión no empeora. Si las firmas que han revisado su objetivo en los últimos 60 días dicen algo distinto del objetivo medio, se usa el de ellas. La *fiabilidad* baja si hay pocos analistas o están muy en desacuerdo.
 
-### Compras y ventas
-Botón «+ Compra o venta» en Inicio, Cartera y cada ficha. Propone el precio de ese día, admite precio o importe total y avisa si vendes más de lo que tenías. En los gráficos cada compra sale con una **C** y cada venta con una **V**. Para corregir o borrar una, tócala en Cartera → Historial.
-
-### En iPhone
-Hay una app nativa en `ios/` con los mismos datos y servidor. Instalación desde Windows: [docs/IPHONE.md](docs/IPHONE.md).
-
 ## Cómo funciona (todo gratis)
 
 ```

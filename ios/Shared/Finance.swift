@@ -305,8 +305,6 @@ enum Fmt {
         let m = Int(Date().timeIntervalSince(d) / 60)
         return m < 1 ? "ahora" : m < 60 ? "hace \(m) min" : m < 1440 ? "hace \(m / 60) h" : "hace \(m / 1440) d"
     }
-    static func first(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
-    static func time(_ d: Date) -> String { let f = DateFormatter(); f.locale = es; f.timeZone = Finance.madrid; f.dateFormat = "HH:mm"; return f.string(from: d) }
     static func date(_ day: Int64, _ format: String) -> String {
         let f = DateFormatter(); f.locale = es; f.timeZone = Finance.madrid; f.dateFormat = format; return f.string(from: Finance.date(day))
     }

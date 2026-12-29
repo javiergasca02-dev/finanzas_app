@@ -25,7 +25,7 @@ struct Spark: Shape {
 }
 
 func eventIcon(_ t: String) -> String { t == "resultados" ? "chart.bar.doc.horizontal" : t == "banco_central" ? "building.columns" : t == "dividendo" ? "eurosign.circle" : "globe.europe.africa" }
-func dayName(_ d: Int64) -> String { let n = d - Finance.today(); return n == 0 ? "Hoy" : n == 1 ? "Mañana" : Fmt.first(Fmt.date(d, "EEE d MMM")) }
+func dayName(_ d: Int64) -> String { let n = d - Finance.today(); return n == 0 ? "Hoy" : n == 1 ? "Mañana" : Fmt.date(d, "EEE d MMM").capitalized }
 
 // MARK: - Contenido de los widgets (la app lo usa también para enseñar cómo quedan)
 struct PortfolioWidgetView: View {
@@ -37,7 +37,7 @@ struct PortfolioWidgetView: View {
                     Text("Mi cartera").font(.caption).foregroundStyle(.white.opacity(0.75))
                     Text(Fmt.eur(s.value, cents: s.value < 100_000)).font(.title3.bold()).minimumScaleFactor(0.6).lineLimit(1)
                     Text("Hoy \(Fmt.eur(s.dayEur, signed: true))").font(.caption.bold()).foregroundStyle(Color.onHero(s.dayEur)).lineLimit(1).minimumScaleFactor(0.7)
-                    Text("\(Fmt.pct(s.dayPct)) · \(Fmt.time(s.at))").font(.caption2).foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text("\(Fmt.pct(s.dayPct)) · \(s.at.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 4)
                     Spark(v: s.series).stroke(Color.onHero(s.dayEur), lineWidth: 2).frame(maxHeight: 34)
                     if wide { Text("Total \(Fmt.eur(s.pl, signed: true)) (\(Fmt.pct(s.plPct, 1)))").font(.caption2).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.7) }
@@ -62,13 +62,13 @@ struct WeekWidgetView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Esta semana").font(.caption.bold()).foregroundStyle(Color.teal)
             let e = s.events.filter { $0.day >= Finance.today() }
-            if e.isEmpty { Text("Sin citas importantes").font(.caption).foregroundStyle(Color.secondary) }
+            if e.isEmpty { Text("Sin citas importantes").font(.caption).foregroundStyle(.secondary) }
             ForEach(e.prefix(rows)) { x in
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: eventIcon(x.type)).font(.caption).foregroundStyle(x.mine ? Color.coral : .teal).frame(width: 16)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(x.title).font(.caption.weight(.medium)).lineLimit(1)
-                        Text(dayName(x.day) + (x.time.map { " · \($0)" } ?? "")).font(.caption2).foregroundStyle(Color.secondary)
+                        Text(dayName(x.day) + (x.time.map { " · \($0)" } ?? "")).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -81,7 +81,7 @@ struct NewsWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Novedades de tu dinero").font(.caption.bold()).foregroundStyle(Color.teal)
-            if s.news.isEmpty { Text("Hoy no hay nada destacable").font(.caption).foregroundStyle(Color.secondary) }
+            if s.news.isEmpty { Text("Hoy no hay nada destacable").font(.caption).foregroundStyle(.secondary) }
             ForEach(s.news.prefix(rows)) { x in
                 Link(destination: URL(string: "finanzas://asset/\(x.id)")!) {
                     HStack(alignment: .top, spacing: 8) {
