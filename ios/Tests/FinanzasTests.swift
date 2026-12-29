@@ -19,7 +19,7 @@ final class FinanzasTests: XCTestCase {
     func testFifo() {
         let lots = [l(1, "BUY", 1, 10, 100, 1), l(2, "BUY", 5, 10, 120), l(3, "SELL", 9, 15, 150, 1)], f = Finance.fifo(lots)
         XCTAssertEqual(f.qty, 5, accuracy: 1e-9); XCTAssertEqual(f.avg, 120, accuracy: 1e-9)
-        XCTAssertEqual(f.realized, 15 * 150 - 1 - (1001 + 600), accuracy: 1e-6)
+        XCTAssertEqual(f.realized, 648, accuracy: 1e-6) // 15·150 − 1 − (1001 + 600)
         XCTAssertEqual(Finance.sales(lots).first!.gain, f.realized, accuracy: 1e-6)
         XCTAssertEqual(Finance.savingsTax(7000), 6000 * 0.19 + 1000 * 0.21, accuracy: 1e-6)
     }
@@ -27,7 +27,8 @@ final class FinanzasTests: XCTestCase {
         XCTAssertTrue(Finance.oversold([l(1, "BUY", 10, 5, 1), l(2, "SELL", 9, 1, 1)]))
         XCTAssertFalse(Finance.oversold([l(3, "BUY", 10, 5, 1), l(2, "SELL", 10, 5, 1)]))
         XCTAssertEqual(Finance.parseNum("1.234,56"), 1234.56); XCTAssertEqual(Finance.parseNum("0.125"), 0.125); XCTAssertNil(Finance.parseNum("hola"))
-        let pts = [0.0, 1, 1, 3].enumerated().map { Pt(t: $0.element * 86400 + 40000 + Double($0.offset), v: 10 + Double($0.offset)) }
+        let days: [Double] = [0, 1, 1, 3]; var pts: [Pt] = []
+        for (i, d) in days.enumerated() { pts.append(Pt(t: d * 86400 + 40000 + Double(i), v: 10 + Double(i))) }
         XCTAssertEqual(Finance.markerIndex(pts, day: 1, price: 12.1), 2); XCTAssertEqual(Finance.markerIndex(pts, day: 2, price: 0), 2); XCTAssertNil(Finance.markerIndex(pts, day: -1, price: 0))
     }
     func testCopiaDeAndroid() throws {
