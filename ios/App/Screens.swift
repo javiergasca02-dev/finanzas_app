@@ -18,7 +18,7 @@ struct HomeView: View {
                 group("Acciones", st.positions.filter { $0.held && !$0.asset.isFund })
                 group("Favoritas", st.positions.filter { !$0.held && $0.asset.role == Role.favorite })
                 group("Consultas", st.positions.filter { $0.asset.isLookup })
-                if let g = st.backend["generated_at"].s { Text("Análisis \(Fmt.ago(g))").font(.caption).foregroundStyle(.secondary) }
+                if let g = st.backend["generated_at"].s { Text("Análisis \(Fmt.ago(g))").font(.caption).foregroundStyle(Color.secondary) }
             }
         }
         .task(id: "\(r.rawValue)\(st.data.lots.count)\(st.positions.filter { $0.quote != nil }.count)") { let x = await Market.shared.series(st.positions, r); if !Task.isCancelled { s = x } }
@@ -34,7 +34,7 @@ struct HomeView: View {
     }
     private var empty: some View {
         Card("Empieza por aquí") {
-            Text("¿Ya usas Finanzas en Android? Exporta allí la copia de seguridad (Ajustes) e impórtala aquí. Si no, añade tu primera acción o fondo.").font(.subheadline).foregroundStyle(.secondary)
+            Text("¿Ya usas Finanzas en Android? Exporta allí la copia de seguridad (Ajustes) e impórtala aquí. Si no, añade tu primera acción o fondo.").font(.subheadline).foregroundStyle(Color.secondary)
             Button("Importar copia o conectar el análisis") { st.path.append(.settings) }.buttonStyle(.borderedProminent)
             Button("Buscar una acción o fondo") { st.path.append(.search) }.buttonStyle(.bordered)
         }
@@ -51,7 +51,7 @@ struct PositionRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.asset.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
                     if p.held { HStack(spacing: 4) { Money(v: p.pl, signed: true); Text("(\(Fmt.pct(p.plPct, 1)))") }.font(.caption).foregroundStyle(Color.change(p.pl)) }
-                    else { Text(p.asset.isLookup ? p.asset.lookupLeft : p.asset.symbol).font(.caption).foregroundStyle(.secondary) }
+                    else { Text(p.asset.isLookup ? p.asset.lookupLeft : p.asset.symbol).font(.caption).foregroundStyle(Color.secondary) }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
@@ -68,8 +68,8 @@ struct BriefRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation { open.toggle() } } label: {
                 HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) { Text(b.title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading).foregroundStyle(Color.primary); HStack { Text(b.name).foregroundStyle(.secondary); Text(Fmt.pct(b.change)).bold().foregroundStyle(Color.change(b.change)) }.font(.caption) }
-                    Spacer(); Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) { Text(b.title).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading).foregroundStyle(Color.primary); HStack { Text(b.name).foregroundStyle(Color.secondary); Text(Fmt.pct(b.change)).bold().foregroundStyle(Color.change(b.change)) }.font(.caption) }
+                    Spacer(); Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(Color.secondary)
                 }
             }
             if open {
@@ -111,9 +111,9 @@ struct PortfolioView: View {
         let w = Insights.warnings(st.positions, st.backend)
         if !w.isEmpty { Card("Ojo con esto") { Bullets(items: w, icon: "exclamationmark.triangle.fill", c: .warn) } }
         Card("Empresas en las que más tienes") {
-            Text("Suma tus acciones y lo que hay dentro de tus fondos.").font(.caption).foregroundStyle(.secondary)
+            Text("Suma tus acciones y lo que hay dentro de tus fondos.").font(.caption).foregroundStyle(Color.secondary)
             ForEach(Insights.exposure(st.positions, st.backend).prefix(6)) { e in
-                HStack { VStack(alignment: .leading) { Text(e.name).font(.subheadline); if e.funds > 0 { Text(e.direct > 0 ? "acciones + fondo" : "dentro de tu fondo").font(.caption).foregroundStyle(.secondary) } }; Spacer(); Money(v: e.direct + e.funds, cents: false).font(.subheadline); Text("\(Fmt.num(e.pct, 1)) %").font(.subheadline.bold()).frame(width: 64, alignment: .trailing) }
+                HStack { VStack(alignment: .leading) { Text(e.name).font(.subheadline); if e.funds > 0 { Text(e.direct > 0 ? "acciones + fondo" : "dentro de tu fondo").font(.caption).foregroundStyle(Color.secondary) } }; Spacer(); Money(v: e.direct + e.funds, cents: false).font(.subheadline); Text("\(Fmt.num(e.pct, 1)) %").font(.subheadline.bold()).frame(width: 64, alignment: .trailing) }
             }
         }
     }
@@ -124,23 +124,23 @@ struct PortfolioView: View {
                 let k = [("Tu cartera", ev.value, Color.teal), ("Lo que has puesto", ev.invested, Color.secondary), ("Si todo fuera S&P 500", ev.index, Color.coral)].filter { $0.1.count > 1 }
                 Chart { ForEach(k, id: \.0) { n, pts, _ in ForEach(pts, id: \.t) { p in LineMark(x: .value("Fecha", Date(timeIntervalSince1970: p.t)), y: .value("Euros", p.v), series: .value("Serie", n)).foregroundStyle(by: .value("Serie", n)) } } }
                     .chartForegroundStyleScale(domain: k.map { $0.0 }, range: k.map { $0.2 }).chartYAxis(st.settings.hideAmounts ? .hidden : .automatic).frame(height: 240)
-                if let v = ev.value.last?.v, let x = ev.index.last?.v { let d = v - x; Text("Vas \(st.settings.hideAmounts ? "••••" : Fmt.eur(abs(d), cents: false)) \(d >= 0 ? "mejor" : "peor") que si hubieras puesto cada compra en el S&P 500.").font(.subheadline).foregroundStyle(.secondary) }
+                if let v = ev.value.last?.v, let x = ev.index.last?.v { let d = v - x; Text("Vas \(st.settings.hideAmounts ? "••••" : Fmt.eur(abs(d), cents: false)) \(d >= 0 ? "mejor" : "peor") que si hubieras puesto cada compra en el S&P 500.").font(.subheadline).foregroundStyle(Color.secondary) }
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
         Card("Lo que ha ganado cada una") {
             ForEach(Insights.results(st.positions)) { x in
-                NavigationLink(value: Route.asset(x.id)) { HStack { VStack(alignment: .leading) { Text(x.p.asset.name).font(.subheadline).foregroundStyle(Color.primary); if x.sold > 0 { Text(x.p.held ? "vendida en parte" : "ya vendida").font(.caption).foregroundStyle(.secondary) } }; Spacer(); Money(v: x.total, signed: true).bold(); Text(Fmt.pct(x.pct, 1)).frame(width: 74, alignment: .trailing) }.font(.subheadline).foregroundStyle(Color.change(x.total)) }
+                NavigationLink(value: Route.asset(x.id)) { HStack { VStack(alignment: .leading) { Text(x.p.asset.name).font(.subheadline).foregroundStyle(Color.primary); if x.sold > 0 { Text(x.p.held ? "vendida en parte" : "ya vendida").font(.caption).foregroundStyle(Color.secondary) } }; Spacer(); Money(v: x.total, signed: true).bold(); Text(Fmt.pct(x.pct, 1)).frame(width: 74, alignment: .trailing) }.font(.subheadline).foregroundStyle(Color.change(x.total)) }
             }
         }
     }
     @ViewBuilder private var history: some View {
         let ops = Insights.operations(st.positions)
         Card("Compras y ventas") {
-            Text("Toca una para corregirla o borrarla.").font(.caption).foregroundStyle(.secondary)
+            Text("Toca una para corregirla o borrarla.").font(.caption).foregroundStyle(Color.secondary)
             ForEach(ops) { o in
                 Button { fix = o.lot } label: { HStack {
                     Image(systemName: o.lot.isBuy ? "arrow.down.circle.fill" : "arrow.up.circle.fill").foregroundStyle(o.lot.isBuy ? Color.teal : .coral)
-                    VStack(alignment: .leading) { Text(o.p.asset.name).font(.subheadline.weight(.medium)); Text("\(o.lot.isBuy ? "Compra" : "Venta") · \(Fmt.date(o.lot.epochDay, "d MMM yyyy"))").font(.caption).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text(o.p.asset.name).font(.subheadline.weight(.medium)); Text("\(o.lot.isBuy ? "Compra" : "Venta") · \(Fmt.date(o.lot.epochDay, "d MMM yyyy"))").font(.caption).foregroundStyle(Color.secondary) }
                     Spacer()
                     VStack(alignment: .trailing) { Money(v: o.amount).font(.subheadline); if let s = o.sale { HStack(spacing: 3) { Money(v: s.gain, signed: true); Text("(\(Fmt.pct(s.pct, 1)))") }.font(.caption).foregroundStyle(Color.change(s.gain)) } }
                 }.foregroundStyle(Color.primary) }
@@ -163,8 +163,8 @@ struct WeekView: View {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: eventIcon(x["type"].text)).foregroundStyle(x["role"].s == Role.holding ? Color.coral : .teal).frame(width: 24)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(x["title"].text).font(.subheadline.weight(.semibold)); Text([x["time"].s, x["estimate"].b ? "fecha por confirmar" : nil].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                                if let t = x["detail"].s { Text(t).font(.subheadline).foregroundStyle(.secondary) }
+                                Text(x["title"].text).font(.subheadline.weight(.semibold)); Text([x["time"].s, x["estimate"].b ? "fecha por confirmar" : nil].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.secondary)
+                                if let t = x["detail"].s { Text(t).font(.subheadline).foregroundStyle(Color.secondary) }
                                 if x["role"].s == Role.holding { Pill(t: "En tu cartera", c: .coral) } else if x["role"].s == "fondo" { Pill(t: "En tu fondo") }
                             }
                         }
@@ -207,14 +207,14 @@ struct AssetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Fmt.eur(p.quote?.priceEur)).font(.system(size: 34, weight: .bold, design: .rounded))
                 Text("\(p.asset.isFund ? "Último valor publicado" : "Hoy") \(Fmt.pct(p.dayPct))").font(.headline).foregroundStyle(Color.change(p.dayPct))
-                if let e = p.quote?.extPct { Text("Fuera de horario \(Fmt.pct(e))").font(.caption).foregroundStyle(.secondary) }
-                if let e = f["estimated_change_pct"].d { Text("Estimación de hoy \(Fmt.pct(e))").font(.caption).foregroundStyle(.secondary) }
+                if let e = p.quote?.extPct { Text("Fuera de horario \(Fmt.pct(e))").font(.caption).foregroundStyle(Color.secondary) }
+                if let e = f["estimated_change_pct"].d { Text("Estimación de hoy \(Fmt.pct(e))").font(.caption).foregroundStyle(Color.secondary) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             Card { if s.count > 1 { LineChart(pts: s, baseline: base, color: s.last!.v >= (base ?? s[0].v) ? .up : .down, money: false, marks: marks(p)).frame(height: 200) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 180) }; RangePicker(r: $r) }
             if p.held {
                 Card("Lo tuyo") {
-                    HStack { stat("Vale", p.value); stat("Ganas", p.pl, true); VStack(alignment: .leading) { Text("Resultado").font(.caption).foregroundStyle(.secondary); Text(Fmt.pct(p.plPct, 1)).bold().foregroundStyle(Color.change(p.pl)) }.frame(maxWidth: .infinity, alignment: .leading) }
-                    if !st.settings.hideAmounts { Text("\(Fmt.num(p.qty, 4)) participaciones a \(Fmt.eur(p.fifo.avg)) de media").font(.caption).foregroundStyle(.secondary) }
+                    HStack { stat("Vale", p.value); stat("Ganas", p.pl, true); VStack(alignment: .leading) { Text("Resultado").font(.caption).foregroundStyle(Color.secondary); Text(Fmt.pct(p.plPct, 1)).bold().foregroundStyle(Color.change(p.pl)) }.frame(maxWidth: .infinity, alignment: .leading) }
+                    if !st.settings.hideAmounts { Text("\(Fmt.num(p.qty, 4)) participaciones a \(Fmt.eur(p.fifo.avg)) de media").font(.caption).foregroundStyle(Color.secondary) }
                 }
             }
             if !p.asset.isFund {
@@ -228,8 +228,8 @@ struct AssetView: View {
             if !news.isEmpty { Card("Noticias") { ForEach(Array(news.prefix(5).enumerated()), id: \.offset) { i, n in if i > 0 { Divider() }; NewsRow(n: n) } } }
             if !p.lots.isEmpty {
                 Card("Operaciones") {
-                    ForEach(Finance.sorted(p.lots).reversed()) { l in Button { fix = l } label: { HStack { Text("\(l.isBuy ? "Compra" : "Venta") · \(Fmt.date(l.epochDay, "d MMM yyyy"))"); Spacer(); Money(v: l.quantity * l.priceEur); Image(systemName: "pencil").foregroundStyle(.secondary) }.font(.subheadline).foregroundStyle(Color.primary) } }
-                    Text("Toca una para corregirla o borrarla.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(Finance.sorted(p.lots).reversed()) { l in Button { fix = l } label: { HStack { Text("\(l.isBuy ? "Compra" : "Venta") · \(Fmt.date(l.epochDay, "d MMM yyyy"))"); Spacer(); Money(v: l.quantity * l.priceEur); Image(systemName: "pencil").foregroundStyle(Color.secondary) }.font(.subheadline).foregroundStyle(Color.primary) } }
+                    Text("Toca una para corregirla o borrarla.").font(.caption).foregroundStyle(Color.secondary)
                 }
             }
         }
@@ -254,7 +254,7 @@ struct AssetView: View {
             Mark2(id: l.id, pt: s[i], buy: l.isBuy, label: "\(l.isBuy ? "Compra" : "Venta")\(st.settings.hideAmounts ? "" : " " + TradeSheet.plain(l.quantity, 3)) a \(Fmt.eur(l.priceEur)) · \(Fmt.date(l.epochDay, "d MMM yy"))") } }
     }
     struct T: Identifiable { let id: String }
-    private func stat(_ t: String, _ v: Double, _ signed: Bool = false) -> some View { VStack(alignment: .leading) { Text(t).font(.caption).foregroundStyle(.secondary); Money(v: v, signed: signed).bold().foregroundStyle(signed ? Color.change(v) : .primary).minimumScaleFactor(0.7).lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading) }
+    private func stat(_ t: String, _ v: Double, _ signed: Bool = false) -> some View { VStack(alignment: .leading) { Text(t).font(.caption).foregroundStyle(Color.secondary); Money(v: v, signed: signed).bold().foregroundStyle(signed ? Color.change(v) : .primary).minimumScaleFactor(0.7).lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading) }
     @ViewBuilder private func deep(_ b: J, _ an: J) -> some View {
         Card("Qué está pasando") { Section2(t: "Situación", s: an["situacion"].s); Section2(t: "Consecuencias", s: an["consecuencias"].s)
             if !an["riesgos"].strings.isEmpty { Text("Riesgos").font(.subheadline.bold()); Bullets(items: an["riesgos"].strings, c: .down) }
@@ -262,10 +262,10 @@ struct AssetView: View {
         AnalystsCard(a: b["analysts"], text: an["opinion_analistas"].s)
         let f = b["fundamentals"], i = b["technical"]["indicators"]
         Card("Los números") {
-            ForEach([("PER (precio / beneficio)", Fmt.num(f["pe"].d, 1)), ("PER esperado", Fmt.num(f["forward_pe"].d, 1)), ("Se queda de cada 100 € que vende", f["profit_margin"].d.map { Fmt.eur($0 * 100, cents: false) } ?? "—"), ("Crecen las ventas", Fmt.pct(f["revenue_growth"].d.map { $0 * 100 }, 1)), ("RSI (más de 70: muy subida)", Fmt.num(i["rsi"].d, 0)), ("Media de 50 días", Fmt.num(i["sma50"].d)), ("Media de 200 días", Fmt.num(i["sma200"].d))].filter { $0.1 != "—" }, id: \.0) { k, v in HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v).bold() }.font(.subheadline) }
+            ForEach([("PER (precio / beneficio)", Fmt.num(f["pe"].d, 1)), ("PER esperado", Fmt.num(f["forward_pe"].d, 1)), ("Se queda de cada 100 € que vende", f["profit_margin"].d.map { Fmt.eur($0 * 100, cents: false) } ?? "—"), ("Crecen las ventas", Fmt.pct(f["revenue_growth"].d.map { $0 * 100 }, 1)), ("RSI (más de 70: muy subida)", Fmt.num(i["rsi"].d, 0)), ("Media de 50 días", Fmt.num(i["sma50"].d)), ("Media de 200 días", Fmt.num(i["sma200"].d))].filter { $0.1 != "—" }, id: \.0) { k, v in HStack { Text(k).foregroundStyle(Color.secondary); Spacer(); Text(v).bold() }.font(.subheadline) }
         }
         let lv = b["technical"]["levels"].a
-        if !lv.isEmpty { Card("Soportes y resistencias") { Text("En la moneda original de la acción.").font(.caption).foregroundStyle(.secondary); ForEach(Array(lv.prefix(5).enumerated()), id: \.offset) { _, l in VStack(alignment: .leading, spacing: 3) { HStack { Text(l["kind"].text.capitalized).bold().foregroundStyle(l["kind"].s == "soporte" ? Color.up : .down); Text(Fmt.num(l["price"].d)); Spacer(); Text(Fmt.pct(l["distance_pct"].d, 1)).foregroundStyle(.secondary) }; Text(l["explanation"].text).foregroundStyle(.secondary) }.font(.subheadline) } } }
+        if !lv.isEmpty { Card("Soportes y resistencias") { Text("En la moneda original de la acción.").font(.caption).foregroundStyle(Color.secondary); ForEach(Array(lv.prefix(5).enumerated()), id: \.offset) { _, l in VStack(alignment: .leading, spacing: 3) { HStack { Text(l["kind"].text.capitalized).bold().foregroundStyle(l["kind"].s == "soporte" ? Color.up : .down); Text(Fmt.num(l["price"].d)); Spacer(); Text(Fmt.pct(l["distance_pct"].d, 1)).foregroundStyle(Color.secondary) }; Text(l["explanation"].text).foregroundStyle(Color.secondary) }.font(.subheadline) } } }
         let g = b["signal"]; Card("Por qué esta recomendación") { Bullets(items: g["reasons"].strings, icon: "checkmark.circle.fill", c: .up); Bullets(items: g["risks"].strings, icon: "exclamationmark.circle.fill", c: .warn) }
     }
 }
@@ -274,10 +274,10 @@ struct AnalystsCard: View {
     var body: some View {
         if a.exists {
             Card("Qué dicen los analistas") {
-                HStack { Pill(t: a["label"].text, c: a["score"].i >= 60 ? .up : a["score"].i < 40 ? .down : .warn); Text("Fiabilidad \(a["trust"].text) · \(a["n"].i) analistas").font(.caption).foregroundStyle(.secondary) }
+                HStack { Pill(t: a["label"].text, c: a["score"].i >= 60 ? .up : a["score"].i < 40 ? .down : .warn); Text("Fiabilidad \(a["trust"].text) · \(a["n"].i) analistas").font(.caption).foregroundStyle(Color.secondary) }
                 if let text { Text(text).font(.subheadline) }
                 Bullets(items: a["pros"].strings, icon: "plus.circle.fill", c: .up); Bullets(items: a["cons"].strings, icon: "minus.circle.fill", c: .down)
-                if let u = a["upside_pct"].d { Text("Precio que calculan: \(Fmt.pct(u, 0)) respecto al actual. \(a["note"].text)").font(.caption).foregroundStyle(.secondary) }
+                if let u = a["upside_pct"].d { Text("Precio que calculan: \(Fmt.pct(u, 0)) respecto al actual. \(a["note"].text)").font(.caption).foregroundStyle(Color.secondary) }
             }
         }
     }
@@ -417,11 +417,11 @@ struct BuyView: View {
                 HStack { VStack(alignment: .leading) { Text(Fmt.eur(p.quote?.priceEur)).font(.title.bold()); Text("Hoy \(Fmt.pct(p.dayPct))").foregroundStyle(Color.change(p.dayPct)) }; Spacer(); if p.asset.isLookup { Pill(t: p.asset.lookupLeft, c: .warn) } }
                 if let v = Insights.verdict(sc) {
                     let c: Color = v.title.hasPrefix("Tiene") ? .up : v.title.hasPrefix("Mejor") ? .down : .warn
-                    Card { HStack { Text(v.title).font(.title2.bold()).foregroundStyle(c); Spacer(); Text("\(v.avg)/100").font(.headline).foregroundStyle(.secondary) }; if let t = b["analysis"]["resumen_simple"].s { Text(t).font(.subheadline) }
+                    Card { HStack { Text(v.title).font(.title2.bold()).foregroundStyle(c); Spacer(); Text("\(v.avg)/100").font(.headline).foregroundStyle(Color.secondary) }; if let t = b["analysis"]["resumen_simple"].s { Text(t).font(.subheadline) }
                         Radar(scores: sc).frame(height: 230)
-                        ForEach(Array(sc.enumerated()), id: \.offset) { _, s in let n = s["score"].i; VStack(alignment: .leading, spacing: 4) { HStack { Text(s["name"].text).bold(); Spacer(); Text("\(n)").bold() }.font(.subheadline); ProgressView(value: Double(n), total: 100).tint(n >= 60 ? Color.up : n < 35 ? .down : .warn); Text(s["text"].text).font(.caption).foregroundStyle(.secondary) } }
+                        ForEach(Array(sc.enumerated()), id: \.offset) { _, s in let n = s["score"].i; VStack(alignment: .leading, spacing: 4) { HStack { Text(s["name"].text).bold(); Spacer(); Text("\(n)").bold() }.font(.subheadline); ProgressView(value: Double(n), total: 100).tint(n >= 60 ? Color.up : n < 35 ? .down : .warn); Text(s["text"].text).font(.caption).foregroundStyle(Color.secondary) } }
                     }
-                } else { Card("Analizando") { Text(st.gh.canWrite ? "El servidor tarda unos minutos. Te avisaré cuando esté." : "Para el análisis hace falta conectar el servidor en Ajustes. El precio sí funciona.").font(.subheadline).foregroundStyle(.secondary) } }
+                } else { Card("Analizando") { Text(st.gh.canWrite ? "El servidor tarda unos minutos. Te avisaré cuando esté." : "Para el análisis hace falta conectar el servidor en Ajustes. El precio sí funciona.").font(.subheadline).foregroundStyle(Color.secondary) } }
                 Card("¿Y si compro?") {
                     Field(t: "Importe (€)", s: $amount)
                     if let x = Field.num(amount), x > 0, let i = Insights.impact(p, st.positions, st.backend, amount: x) {
@@ -433,11 +433,11 @@ struct BuyView: View {
                 AnalystsCard(a: b["analysts"], text: b["analysis"]["opinion_analistas"].s)
                 if p.asset.isLookup { HStack { Button("Guardar en favoritas") { var a = p.asset; a.role = Role.favorite; _ = st.save(a) }.buttonStyle(.borderedProminent); Button("Quitar", role: .destructive) { st.delete(p.asset) }.buttonStyle(.bordered) } }
                 NavigationLink("Ver ficha completa", value: Route.asset(id)).font(.subheadline.bold())
-                Text("Orientativo: lo calcula un programa con datos públicos y puede equivocarse.").font(.caption).foregroundStyle(.secondary)
+                Text("Orientativo: lo calcula un programa con datos públicos y puede equivocarse.").font(.caption).foregroundStyle(Color.secondary)
             }.navigationTitle(p.asset.name).navigationBarTitleDisplayMode(.inline)
         }
     }
-    private func row(_ k: String, _ v: String) -> some View { HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v).bold() }.font(.subheadline) }
+    private func row(_ k: String, _ v: String) -> some View { HStack { Text(k).foregroundStyle(Color.secondary); Spacer(); Text(v).bold() }.font(.subheadline) }
 }
 
 // MARK: - Buscar
@@ -449,11 +449,11 @@ struct SearchView: View {
     @State private var busy = false
     var body: some View {
         List {
-            if q.isEmpty { Section { Text("Escribe el nombre, el símbolo o el ISIN. «Analizar» la mira a fondo y se quita sola a los 2 días.").foregroundStyle(.secondary) } }
-            if let msg { Text(msg).foregroundStyle(.secondary) }
+            if q.isEmpty { Section { Text("Escribe el nombre, el símbolo o el ISIN. «Analizar» la mira a fondo y se quita sola a los 2 días.").foregroundStyle(Color.secondary) } }
+            if let msg { Text(msg).foregroundStyle(Color.secondary) }
             ForEach(res) { f in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(f.name).font(.subheadline.weight(.semibold)); Text([f.symbol, f.exchange].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    Text(f.name).font(.subheadline.weight(.semibold)); Text([f.symbol, f.exchange].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.secondary)
                     HStack {
                         if f.type != "MUTUALFUND" { Button("Analizar") { busy = true; Task { let id = await st.lookup(f); busy = false; st.path.append(.buy(id)) } }.buttonStyle(.borderedProminent) }
                         Button("Cartera") { go(f, Role.holding) }.buttonStyle(.bordered); if f.type != "MUTUALFUND" { Button("Favorita") { go(f, Role.favorite) }.buttonStyle(.bordered) }

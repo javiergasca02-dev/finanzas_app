@@ -91,7 +91,7 @@ enum Disk {
 
 // MARK: - Precios (Yahoo Finance)
 enum Range: String, CaseIterable, Identifiable {
-    case d1 = "Hoy", d5 = "Semana", m1 = "Mes", m6 = "6 meses", y1 = "Año", y5 = "5 años"
+    case d1 = "Hoy", d5 = "Sem", m1 = "Mes", m6 = "6 m", y1 = "Año", y5 = "5 a"
     var id: String { rawValue }
     var q: (range: String, interval: String, pre: Bool, ttl: Double) {
         switch self {

@@ -13,8 +13,8 @@ xcrun simctl boot "$ID" 2>/dev/null || true; xcrun simctl bootstatus "$ID" -b >/
 xcrun simctl install "$ID" build/dd/Build/Products/Debug-iphonesimulator/Finanzas.app
 for s in home portfolio evolution history week news asset fund buy trade search settings widgets; do
   xcrun simctl terminate "$ID" com.javier.finanzas.ios 2>/dev/null || true
-  xcrun simctl launch "$ID" com.javier.finanzas.ios -demo -screen $s >/dev/null; sleep 6
+  xcrun simctl launch "$ID" com.javier.finanzas.ios -demo -screen $s >/dev/null; sleep 28
   xcrun simctl io "$ID" screenshot "build/capturas/$s.png" >/dev/null 2>&1; sips -Z 1100 "build/capturas/$s.png" >/dev/null
 done
 xcrun simctl ui "$ID" appearance dark; xcrun simctl terminate "$ID" com.javier.finanzas.ios || true
-xcrun simctl launch "$ID" com.javier.finanzas.ios -demo -screen home >/dev/null; sleep 6; xcrun simctl io "$ID" screenshot build/capturas/home_oscuro.png >/dev/null 2>&1; sips -Z 1100 build/capturas/home_oscuro.png >/dev/null
+xcrun simctl launch "$ID" com.javier.finanzas.ios -demo -screen home >/dev/null; sleep 28; xcrun simctl io "$ID" screenshot build/capturas/home_oscuro.png >/dev/null 2>&1; sips -Z 1100 build/capturas/home_oscuro.png >/dev/null
