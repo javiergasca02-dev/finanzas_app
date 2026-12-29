@@ -34,7 +34,7 @@ struct Bullets: View {
 }
 struct Section2: View {
     let t: String; let s: String?
-    var body: some View { if let s, !s.isEmpty { VStack(alignment: .leading, spacing: 3) { Text(t).font(.subheadline.bold()); Text(s).font(.subheadline).foregroundStyle(.secondary) } } }
+    var body: some View { if let s, !s.isEmpty { VStack(alignment: .leading, spacing: 3) { Text(t).font(.subheadline.bold()); Text(s).font(.subheadline).foregroundStyle(Color.secondary) } } }
 }
 
 /// Compra o venta tuya, dibujada sobre la línea.
@@ -63,8 +63,8 @@ struct LineChart: View {
                 }
             }
             if let hit {
-                RuleMark(x: .value("Fecha", Date(timeIntervalSince1970: hit.t))).foregroundStyle(.secondary).annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                    VStack { Text(money && st.settings.hideAmounts ? "••••" : Fmt.eur(hit.v)).bold(); Text(Date(timeIntervalSince1970: hit.t).formatted(.dateTime.day().month().hour().minute().locale(Fmt.es))).foregroundStyle(.secondary)
+                RuleMark(x: .value("Fecha", Date(timeIntervalSince1970: hit.t))).foregroundStyle(Color.secondary).annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                    VStack { Text(money && st.settings.hideAmounts ? "••••" : Fmt.eur(hit.v)).bold(); Text(Date(timeIntervalSince1970: hit.t).formatted(.dateTime.day().month().hour().minute().locale(Fmt.es))).foregroundStyle(Color.secondary)
                         if let m = near(hit) { Text(m.label).foregroundStyle(m.color).bold() } }.font(.caption2).padding(5).background(.regularMaterial, in: .rect(cornerRadius: 8))
                 }
             }
@@ -112,9 +112,9 @@ struct NewsRow: View {
     let n: J
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack { if n["impact"].s == "alto" { Pill(t: "Importante", c: .coral) }; if n["warning_es"].exists { Pill(t: "Sin confirmar", c: .warn) }; Spacer(); Text(Fmt.ago(n["published"].s)).font(.caption).foregroundStyle(.secondary) }
+            HStack { if n["impact"].s == "alto" { Pill(t: "Importante", c: .coral) }; if n["warning_es"].exists { Pill(t: "Sin confirmar", c: .warn) }; Spacer(); Text(Fmt.ago(n["published"].s)).font(.caption).foregroundStyle(Color.secondary) }
             Text(n["summary_es"].s ?? n["title"].text).font(.subheadline.weight(.semibold))
-            if let w = n["why_es"].s { Text(w).font(.subheadline).foregroundStyle(.secondary) }
+            if let w = n["why_es"].s { Text(w).font(.subheadline).foregroundStyle(Color.secondary) }
             if let w = n["warning_es"].s { Label(w, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Color.warn) }
             HStack { ForEach(Array(n["sources"].a.prefix(3).enumerated()), id: \.offset) { _, s in if let u = s["url"].s.flatMap(URL.init(string:)), u.scheme == "https" { Link(s["name"].text, destination: u).font(.caption) } } }
         }

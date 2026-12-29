@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Finanzas
 
@@ -40,6 +41,16 @@ final class FinanzasTests: XCTestCase {
         XCTAssertEqual(Fmt.eur(1234.5), "1.234,50\u{a0}€"); XCTAssertEqual(Fmt.pct(-1.234), "-1,23\u{a0}%")
         XCTAssertNotNil(Insights.parse("2026-12-28T21:57:11.123456+00:00")); XCTAssertNotNil(Insights.parse("2026-12-28T21:57:11Z"))
         XCTAssertEqual(Finance.day(iso: "1970-01-02"), 1)
+    }
+    /// Cada pantalla se dibuja sin quedarse colgada.
+    @MainActor func testPantallas() {
+        let st = Store(); st.data = Demo.backup; st.backend = Demo.backend; st.positions = Demo.backup.assets.map { a in Position(a, Demo.backup.lots.filter { $0.assetId == a.id }, Quote(symbol: a.symbol, currency: "EUR", priceEur: 50, prevCloseEur: 49, totalPct: 2)) }
+        func draw(_ n: String, _ v: some View) {
+            let t = Date(), w = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852)); w.rootViewController = UIHostingController(rootView: v.environmentObject(st)); w.isHidden = false; w.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5)); let s = Date().timeIntervalSince(t); print("PANTALLA \(n) \(s) s"); XCTAssertLessThan(s, 15, n); w.isHidden = true
+        }
+        draw("semana", WeekView()); draw("historial", PortfolioView(tab: 2)); draw("reparto", PortfolioView()); draw("noticias", NewsView()); draw("inicio", HomeView())
+        draw("ficha", NavigationStack { AssetView(id: 2) }); draw("compra", BuyView(id: 7)); draw("operacion", TradeSheet(assetId: 2)); draw("corregir", TradeSheet(lot: Demo.backup.lots[1]))
     }
     func testCarteraDeEjemplo() async {
         let b = Demo.backup, lots = Dictionary(grouping: b.lots, by: { $0.assetId }), ps = b.assets.map { Position($0, lots[$0.id] ?? [], Quote(symbol: $0.symbol, currency: "EUR", priceEur: 10, prevCloseEur: 9.9, totalPct: 1)) }
