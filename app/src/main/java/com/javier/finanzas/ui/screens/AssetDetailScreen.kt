@@ -105,7 +105,9 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: (
         else if (pro) listOf("Resumen", "Análisis", "Noticias", "Entorno", "Operaciones") else listOf("Resumen", "Noticias", "Operaciones")
     var tab by rememberSaveable(id) { mutableIntStateOf(initialTab) }
 
-    Scaffold(topBar = {
+    var trading by rememberSaveable(id) { mutableStateOf(false) }
+    if (trading) TradeSheet(vm, id) { trading = false }
+    Scaffold(floatingActionButton = { AddTradeButton { trading = true } }, topBar = {
         TopAppBar(
             title = { Column { Text(asset.name, maxLines = 1); Text(asset.symbol, style = MaterialTheme.typography.labelSmall, color = Muted) } },
             navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás") } },
@@ -149,10 +151,12 @@ fun AssetDetailScreen(vm: AppViewModel, id: Long, initialTab: Int = 0, onBack: (
                     fundTodayTab(backend?.funds?.get(asset.id.toString()), backend?.news.orEmpty().associateBy { it.id }, nameFor)
                 }
             }
-            item { Disclaimer() }
+            item { Disclaimer(); Gap(72) }
         }
     }
 }
+
+private val markFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yy", java.util.Locale("es", "ES"))
 
 // ------------------------------------------------------------------ cabecera + gráfico
 @OptIn(ExperimentalLayoutApi::class)
@@ -244,8 +248,21 @@ private fun HeaderBlock(vm: AppViewModel, a: AssetEntity, p: Position?, b: BAsse
             val c = if (isOrig) p.fifo.avgCost / fx else p.fifo.avgCost
             lines += HLine(c, Info, "Tu precio medio ${fmt(c)}", dashed = false)
         }
+        val hidden = vm.settings.state.collectAsState().value.hideAmounts
+        val marks = remember(pp, p?.lots, isOrig, hidden) {
+            pp.orEmpty().let { s ->
+                p?.lots.orEmpty().mapNotNull { l ->
+                    val pr = if (isOrig) l.priceEur / fx else l.priceEur
+                    Finance.markerIndex(s, l.epochDay, pr)?.let { i ->
+                        val buy = l.type == com.javier.finanzas.data.LotType.BUY
+                        val n = if (hidden) "" else num(l.quantity, 3).trimEnd('0').trimEnd(',') + " "
+                        com.javier.finanzas.ui.components.Marker(i, buy, "${if (buy) "Compra" else "Venta"} ${n}a ${eur(l.priceEur)} · ${java.time.LocalDate.ofEpochDay(l.epochDay).format(markFmt)}")
+                    }
+                }
+            }
+        }
         if (pp == null) Text("Cargando gráfico…", color = Muted, modifier = Modifier.padding(32.dp))
-        else PriceChart(pp, baseline = baseline, hLines = lines, segments = segs, overlays = overlays,
+        else PriceChart(pp, baseline = baseline, hLines = lines, segments = segs, overlays = overlays, markers = marks,
             intraday = range.ordinal <= 2, valueFmt = fmt, height = if (pro && a.important) 280.dp else 200.dp)
         if (estimated) Text("Estimación intradía con un ETF que replica el mismo índice; el valor liquidativo oficial llega al día siguiente.",
             style = MaterialTheme.typography.labelSmall, color = Warn)

@@ -58,6 +58,8 @@ import com.javier.finanzas.ui.screens.AssetDetailScreen
 import com.javier.finanzas.ui.screens.BuyCheckScreen
 import com.javier.finanzas.ui.screens.HomeActions
 import com.javier.finanzas.ui.screens.HomeScreen
+import com.javier.finanzas.ui.screens.AddTradeButton
+import com.javier.finanzas.ui.screens.TradeSheet
 import com.javier.finanzas.ui.screens.WeekScreen
 import com.javier.finanzas.ui.screens.MorningScreen
 import com.javier.finanzas.ui.screens.NewsScreen
@@ -195,7 +197,10 @@ private fun AppRoot(pending: MutableStateFlow<Intent?>) {
 
     val back by nav.currentBackStackEntryAsState()
     val current = back?.destination?.route?.substringBefore("?")
+    var trading by remember { mutableStateOf(false) }
+    if (trading) TradeSheet(vm, null, onOther = { trading = false; nav.navigate("add?kind=STOCK&fav=false") }) { trading = false }
     Scaffold(
+        floatingActionButton = { if (assets.isNotEmpty() && current in setOf("home", "portfolio")) AddTradeButton { trading = true } },
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
             if (current in TABS.map { it.route }) {

@@ -49,6 +49,16 @@ class InsightsTest {
         assertEquals(listOf("n1"), Insights.freshNews(Sample.backend, 3).map { it.id })
     }
 
+    @Test fun operaciones() {
+        fun l(id: Long, t: String, d: Long, q: Double) = com.javier.finanzas.data.LotEntity(id, 1, t, d, q, 10.0)
+        assertTrue(com.javier.finanzas.domain.Finance.oversold(listOf(l(1, LotType.BUY, 10, 5.0), l(2, LotType.SELL, 9, 1.0))))
+        assertTrue(!com.javier.finanzas.domain.Finance.oversold(listOf(l(3, LotType.BUY, 10, 5.0), l(2, LotType.SELL, 10, 5.0))))
+        assertEquals(1234.56, com.javier.finanzas.domain.Finance.parseNum("1.234,56")!!, 0.0); assertEquals(0.125, com.javier.finanzas.domain.Finance.parseNum("0.125")!!, 0.0)
+        val pts = listOf(0L, 1L, 1L, 3L).mapIndexed { i, d -> com.javier.finanzas.data.PricePoint(d * 86400 + 40000 + i, 10.0 + i) }
+        assertEquals(2, com.javier.finanzas.domain.Finance.markerIndex(pts, 1, 12.1)); assertEquals(2, com.javier.finanzas.domain.Finance.markerIndex(pts, 2, 0.0))
+        assertEquals(null, com.javier.finanzas.domain.Finance.markerIndex(pts, -1, 0.0))
+    }
+
     @Test fun impactoDeCompra() {
         val p = Sample.positions.first { it.asset.symbol == "PLTR" }
         val i = Insights.buyImpact(p, Sample.positions, Sample.backend, 1760.0)!!

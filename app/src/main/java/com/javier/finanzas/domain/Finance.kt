@@ -20,7 +20,7 @@ object Finance {
     fun fifo(lots: List<LotEntity>): FifoResult {
         val open = ArrayDeque<OpenLot>()
         var realized = 0.0
-        for (l in lots.sortedWith(compareBy({ it.epochDay }, { it.id }))) {
+        for (l in lots.sortedWith(compareBy({ it.epochDay }, { it.type != LotType.BUY }, { it.id }))) {
             if (l.type == LotType.BUY) {
                 val unit = l.priceEur + (if (l.quantity > 0) l.feesEur / l.quantity else 0.0)
                 open.addLast(OpenLot(l.epochDay, l.quantity, unit))
@@ -39,6 +39,28 @@ object Finance {
         return FifoResult(open.toList(), realized)
     }
 
+    /** ¿En algún momento se vende más de lo que había? */
+    fun oversold(lots: List<LotEntity>): Boolean {
+        var q = 0.0
+        return lots.sortedWith(compareBy({ it.epochDay }, { it.type != LotType.BUY }, { it.id })).any {
+            q += if (it.type == LotType.BUY) it.quantity else -it.quantity
+            q < -1e-6
+        }
+    }
+
+    /** Admite coma o punto decimal y puntos de millar si hay coma (1.234,56). */
+    fun parseNum(s: String): Double? {
+        val t = s.trim()
+        return (if (',' in t) t.replace(".", "").replace(',', '.') else t).toDoubleOrNull()?.takeIf { it.isFinite() }
+    }
+
+    /** Punto del gráfico donde dibujar una operación: el de ese día con el precio más parecido. Null si es anterior al gráfico. */
+    fun markerIndex(points: List<com.javier.finanzas.data.PricePoint>, epochDay: Long, price: Double, zone: ZoneId = ZoneId.of("Europe/Madrid")): Int? {
+        val days = points.map { java.time.Instant.ofEpochSecond(it.t).atZone(zone).toLocalDate().toEpochDay() }
+        if (days.isEmpty() || epochDay < days.first()) return null
+        return days.indices.filter { days[it] == epochDay }.minByOrNull { kotlin.math.abs(points[it].v - price) } ?: days.indexOfLast { it <= epochDay }
+    }
+
     /** Participaciones que tenías en un instante (segundos epoch). */
     fun qtyAt(lots: List<LotEntity>, epochSec: Long, zone: ZoneId = ZoneId.of("Europe/Madrid")): Double {
         val day = java.time.Instant.ofEpochSecond(epochSec).atZone(zone).toLocalDate().toEpochDay()
@@ -51,7 +73,7 @@ object Finance {
     }
 
     fun sales(lots: List<LotEntity>): List<Sale> {
-        val sorted = lots.sortedWith(compareBy({ it.epochDay }, { it.id }))
+        val sorted = lots.sortedWith(compareBy({ it.epochDay }, { it.type != LotType.BUY }, { it.id }))
         val out = mutableListOf<Sale>()
         for ((i, l) in sorted.withIndex()) {
             if (l.type != LotType.SELL) continue

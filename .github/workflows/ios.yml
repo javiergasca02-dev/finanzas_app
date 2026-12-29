@@ -1,0 +1,35 @@
+name: App de iPhone
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15-intel   # los Mac con chip Apple tienen cola; si GitHub retira este, usar macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write   # solo para publicar la versión
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Preparar
+        run: bash ios/ci/proyecto.sh
+      - name: Probar en el simulador
+        run: bash ios/ci/simulador.sh
+      - name: Compilar para iPhone
+        run: bash ios/ci/ipa.sh "2.1.${GITHUB_RUN_NUMBER}"
+      - name: Publicar en GitHub Releases
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="2.1.${GITHUB_RUN_NUMBER}"
+          printf 'App para iPhone (iOS 17 o posterior). Se instala desde el ordenador con Sideloadly: ver docs/IPHONE.md.\n' > notas.md
+          gh release create "ios-v$V" dist/*.ipa --title "Finanzas para iPhone $V" --notes-file notas.md --target "$GITHUB_SHA" --latest=false

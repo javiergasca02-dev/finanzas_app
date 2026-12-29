@@ -52,6 +52,9 @@ android {
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.systemProperty("roborazzi.test.record", "true")
             it.maxHeapSize = "2g"
+            // réplica de Maven Central: la descarga directa falla a menudo en GitHub
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "central-mirror")
         }
     }
 }

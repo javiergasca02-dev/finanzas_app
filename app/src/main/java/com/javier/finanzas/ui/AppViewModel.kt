@@ -10,6 +10,7 @@ import com.javier.finanzas.data.BackendJson
 import com.javier.finanzas.data.BackendOutput
 import com.javier.finanzas.data.ChartRange
 import com.javier.finanzas.data.LotEntity
+import com.javier.finanzas.domain.Finance
 import com.javier.finanzas.data.PortfolioSeries
 import com.javier.finanzas.data.Position
 import com.javier.finanzas.data.SearchResult
@@ -194,6 +195,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         refresh(force = true)
     }
+
+    /** Precio en euros de un valor en una fecha pasada, para proponerlo al apuntar una operación. */
+    suspend fun priceOn(a: AssetEntity, d: java.time.LocalDate): Double? = runCatching {
+        val old = d < Finance.today().minusDays(360)
+        val pts = if (a.isFund) c.market.chartRaw(a.symbol, if (old) "5y" else "1y", if (old) "1wk" else "1d", 1800).points
+            .map { com.javier.finanzas.data.PricePoint(it.t, it.v * (positions.value.firstOrNull { p -> p.asset.id == a.id }?.quote?.fxNow ?: 1.0)) }
+        else c.market.seriesEur(a.symbol, if (old) com.javier.finanzas.data.ChartRange.Y5 else com.javier.finanzas.data.ChartRange.Y1).points
+        Finance.markerIndex(pts, d.toEpochDay(), 0.0)?.let { pts[it].v }
+    }.getOrNull()
+
     fun deleteLot(l: LotEntity) = viewModelScope.launch { c.db.lots().delete(l); refresh(force = true) }
 
     fun setEntorno(a: AssetEntity, json: String?) = viewModelScope.launch {
