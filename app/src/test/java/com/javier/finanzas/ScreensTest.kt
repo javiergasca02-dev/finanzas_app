@@ -57,5 +57,12 @@ class ScreensTest {
     }
     @Test fun analizando() = shot("9_analizando") { BuyCheckContent(Sample.lookup, ps + Sample.lookup, b, Sample.today, analyzing = false) }
     @Test fun inicioConConsulta() = shot("1_inicio_consulta") { HomeContent(ps + Sample.lookup, b, Sample.day, ChartRange.D1, {}, Sample.sparks, 3.0, HomeActions(), Sample.today, setOf("RKLB")) }
+    @Test fun apuntar() = shot("10_apuntar") { TradeForm(ps, 2, ps[1].lots.last(), Sample.today, { _, _ -> null }, {}, {}, {}) }
+    @Test fun apuntarNueva() = shot("10_nueva") { TradeForm(ps, null, null, Sample.today, { _, _ -> null }, {}, {}, {}) }
+    @Test fun graficoConOperaciones() = shot("11_grafico") {
+        val t0 = 1759363200L
+        com.javier.finanzas.ui.components.PriceChart(Sample.walk(300, 98.0, 121.0, 3.0).mapIndexed { i, v -> com.javier.finanzas.data.PricePoint(t0 + i * 86400L, v) }, intraday = false,
+            markers = listOf(com.javier.finanzas.ui.components.Marker(20, true, "Compra"), com.javier.finanzas.ui.components.Marker(190, false, "Venta"), com.javier.finanzas.ui.components.Marker(299, true, "Compra")))
+    }
     @Test fun vacia() = shot("8_vacia") { HomeContent(emptyList(), null, null, ChartRange.D1, {}, emptyMap(), 3.0, HomeActions(), Sample.today) }
 }

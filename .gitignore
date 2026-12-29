@@ -15,3 +15,10 @@ __pycache__/
 *.jks
 *.p12
 .kotlin/
+/ios/build/
+/ios/*.xcodeproj/
+/ios/App/Info.plist
+/ios/App/*.entitlements
+/ios/Widget/Info.plist
+/ios/Widget/*.entitlements
+/dist/

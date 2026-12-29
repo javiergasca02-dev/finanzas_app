@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -25,7 +23,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -141,6 +138,7 @@ fun LotsTab(vm: AppViewModel, a: AssetEntity, p: Position?, defThr: Double, onDe
     val allLots by vm.lots.collectAsState()
     val lots = allLots.filter { it.assetId == a.id }
     var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LotEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     Column {
         SectionCard("Operaciones", trailing = { TextButton({ showAdd = true }) { Text("+ Añadir") } }) {
@@ -153,7 +151,7 @@ fun LotsTab(vm: AppViewModel, a: AssetEntity, p: Position?, defThr: Double, onDe
                         Text("${num(l.quantity, 4)} × ${eur(l.priceEur)}${if (l.feesEur > 0) " + comisión ${eur(l.feesEur)}" else ""} = ${eur(l.quantity * l.priceEur + l.feesEur)}",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    IconButton({ vm.deleteLot(l) }) { Icon(Icons.Default.Delete, "Borrar", tint = Muted) }
+                    IconButton({ editing = l }) { Icon(Icons.Default.Edit, "Corregir o borrar", tint = Muted) }
                 }
             }
         }
@@ -177,7 +175,8 @@ fun LotsTab(vm: AppViewModel, a: AssetEntity, p: Position?, defThr: Double, onDe
             OutlinedButton({ confirmDelete = true }) { Text("Eliminar ${if (a.isFund) "fondo" else "valor"}", color = Down) }
         }
     }
-    if (showAdd) AddLotDialog(a.id, p?.quote?.priceEur, onDismiss = { showAdd = false }) { vm.saveLot(it); showAdd = false }
+    if (showAdd) TradeSheet(vm, a.id) { showAdd = false }
+    editing?.let { l -> TradeSheet(vm, a.id, l) { editing = null } }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         confirmButton = { TextButton({ confirmDelete = false; onDeleted(); vm.deleteAsset(a) }) { Text("Eliminar", color = Down) } },
@@ -219,59 +218,5 @@ private fun KVBold(k: String, v: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Text(k, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(v, fontWeight = FontWeight.Bold)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AddLotDialog(assetId: Long, currentPrice: Double?, onDismiss: () -> Unit, onSave: (LotEntity) -> Unit) {
-    var type by remember { mutableStateOf(LotType.BUY) }
-    var date by remember { mutableStateOf(LocalDate.now()) }
-    var qty by remember { mutableStateOf("") }
-    var price by remember { mutableStateOf(currentPrice?.let { "%.2f".format(java.util.Locale.US, it) } ?: "") }
-    var fees by remember { mutableStateOf("0") }
-    var pickDate by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Nueva operación") },
-        text = {
-            Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(type == LotType.BUY, { type = LotType.BUY }, { Text("Compra") })
-                    FilterChip(type == LotType.SELL, { type = LotType.SELL }, { Text("Venta") })
-                }
-                OutlinedButton({ pickDate = true }, Modifier.fillMaxWidth()) { Text("Fecha: ${date.format(dateFmt)}") }
-                OutlinedTextField(qty, { qty = it }, label = { Text("Participaciones") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(price, { price = it }, label = { Text("Precio por participación (€)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(fees, { fees = it }, label = { Text("Comisión total (€)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Text("Trade Republic cobra 1 € por operación (salvo planes de inversión).", style = MaterialTheme.typography.labelSmall, color = Muted)
-            }
-        },
-        confirmButton = {
-            TextButton({
-                val q = qty.replace(',', '.').toDoubleOrNull()
-                val pr = price.replace(',', '.').toDoubleOrNull()
-                if (q != null && q > 0 && pr != null && pr > 0) {
-                    onSave(LotEntity(assetId = assetId, type = type, epochDay = date.toEpochDay(), quantity = q, priceEur = pr,
-                        feesEur = fees.replace(',', '.').toDoubleOrNull() ?: 0.0))
-                }
-            }) { Text("Guardar") }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
-    )
-    if (pickDate) {
-        val st = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(
-            onDismissRequest = { pickDate = false },
-            confirmButton = {
-                TextButton({
-                    st.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-                    pickDate = false
-                }) { Text("OK") }
-            },
-        ) { DatePicker(st) }
     }
 }

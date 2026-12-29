@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.javier.finanzas.data.BackendOutput
 import com.javier.finanzas.data.Evolution
+import com.javier.finanzas.data.LotEntity
 import com.javier.finanzas.data.LotType
 import com.javier.finanzas.data.Position
 import com.javier.finanzas.data.Summary
@@ -92,9 +93,11 @@ fun PortfolioScreen(vm: AppViewModel, initialTab: Int, onOpen: (Long) -> Unit) {
     LaunchedEffect(key, months, tab) {
         if (tab == 1) { evo = null; evo = runCatching { vm.evolution(months) }.getOrDefault(Evolution()) }
     }
+    var editing by remember { mutableStateOf<LotEntity?>(null) }
+    editing?.let { l -> TradeSheet(vm, l.assetId, l) { editing = null } }
     PullToRefreshBox(loading, { vm.refresh(force = true, backend = true) }) {
         CompositionLocalProvider(LocalHide provides settings.hideAmounts) {
-            PortfolioContent(positions, backend, tab, { tab = it }, evo, months, { months = it }, onOpen)
+            PortfolioContent(positions, backend, tab, { tab = it }, evo, months, { months = it }, onOpen, { editing = it })
         }
     }
 }
@@ -103,7 +106,7 @@ fun PortfolioScreen(vm: AppViewModel, initialTab: Int, onOpen: (Long) -> Unit) {
 @Composable
 fun PortfolioContent(
     positions: List<Position>, backend: BackendOutput?, tab: Int, onTab: (Int) -> Unit,
-    evo: Evolution?, months: Int?, onMonths: (Int?) -> Unit, onOpen: (Long) -> Unit,
+    evo: Evolution?, months: Int?, onMonths: (Int?) -> Unit, onOpen: (Long) -> Unit, onEdit: (LotEntity) -> Unit = {},
 ) {
     var by by rememberSaveable { mutableStateOf("Sectores") }
     LazyColumn(Modifier.fillMaxSize()) {
@@ -122,9 +125,9 @@ fun PortfolioContent(
         when (tab) {
             0 -> reparto(positions, backend, by, { by = it }, onOpen)
             1 -> evolucion(positions, evo, months, onMonths)
-            else -> historial(positions, onOpen)
+            else -> historial(positions, onOpen, onEdit)
         }
-        item { Gap(24) }
+        item { Gap(80) }
     }
 }
 
@@ -231,7 +234,7 @@ private fun LazyListScope.evolucion(positions: List<Position>, evo: Evolution?, 
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", ES)
 private val dFmt = DateTimeFormatter.ofPattern("d MMM", ES)
 
-private fun LazyListScope.historial(positions: List<Position>, onOpen: (Long) -> Unit) {
+private fun LazyListScope.historial(positions: List<Position>, onOpen: (Long) -> Unit, onEdit: (LotEntity) -> Unit) {
     val res = Insights.results(positions)
     item {
         val bought = res.sumOf { it.bought }
@@ -251,10 +254,11 @@ private fun LazyListScope.historial(positions: List<Position>, onOpen: (Long) ->
     val ops = Insights.operations(positions)
     item {
         SectionCard("Compras y ventas") {
+            Text("Toca una para corregirla o borrarla.", style = MaterialTheme.typography.bodySmall, color = Muted)
             ops.groupBy { LocalDate.ofEpochDay(it.lot.epochDay).withDayOfMonth(1) }.forEach { (m, list) ->
                 Text(m.format(monthFmt).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
-                list.forEach { OperationRow(it) }
+                list.forEach { OperationRow(it, onEdit) }
             }
         }
     }
@@ -286,9 +290,9 @@ private fun ResultRow(r: AssetResult, onOpen: (Long) -> Unit) {
 }
 
 @Composable
-private fun OperationRow(o: Operation) {
+private fun OperationRow(o: Operation, onEdit: (LotEntity) -> Unit) {
     val buy = o.lot.type == LotType.BUY
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable { onEdit(o.lot) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.clip(RoundedCornerShape(10.dp)).background((if (buy) Sky else Coral).copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(if (buy) "Compra" else "Venta", color = if (buy) Sky else Coral, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }

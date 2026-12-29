@@ -57,7 +57,12 @@ data class Seg(val t1: Long, val v1: Double, val t2: Long, val v2: Double, val c
 /** Serie adicional (medias móviles). */
 data class Overlay(val points: List<PricePoint>, val color: Color, val label: String)
 
+/** Compra o venta tuya, dibujada sobre la línea. */
+data class Marker(val index: Int, val buy: Boolean, val label: String)
+
 private val zone = ZoneId.of("Europe/Madrid")
+private val MarkBuy = Color(0xFF1F6FC4)
+private val MarkSell = Color(0xFFC8482A)
 private val fmtDay = DateTimeFormatter.ofPattern("dd MMM HH:mm")
 private val fmtDate = DateTimeFormatter.ofPattern("dd MMM yyyy")
 
@@ -69,6 +74,7 @@ fun PriceChart(
     hLines: List<HLine> = emptyList(),
     segments: List<Seg> = emptyList(),
     overlays: List<Overlay> = emptyList(),
+    markers: List<Marker> = emptyList(),
     height: Dp = 220.dp,
     intraday: Boolean = true,
     valueFmt: (Double) -> String = { eur(it) },
@@ -118,8 +124,10 @@ fun PriceChart(
             Spacer(Modifier.width(6.dp))
             Text(pct(ch), color = pctColor(ch), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.weight(1f))
+            val near = (points.size / 40).coerceAtLeast(1)
+            val mark = sel?.let { i -> markers.filter { kotlin.math.abs(it.index - i) <= near }.minByOrNull { kotlin.math.abs(it.index - i) } }
             val dt = Instant.ofEpochSecond(shown.t).atZone(zone)
-            Text(if (intraday) dt.format(fmtDay) else dt.format(fmtDate), color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text(mark?.label ?: if (intraday) dt.format(fmtDay) else dt.format(fmtDate), color = mark?.let { if (it.buy) MarkBuy else MarkSell } ?: Muted, style = MaterialTheme.typography.bodySmall)
         }
         Canvas(
             Modifier.fillMaxWidth().height(height)
@@ -196,6 +204,17 @@ fun PriceChart(
             drawPath(fill, Brush.verticalGradient(listOf(lineCol.copy(alpha = 0.28f), Color.Transparent)))
             drawPath(path, lineCol, style = Stroke(4f, join = StrokeJoin.Round))
 
+            // tus compras y ventas
+            markers.forEach { m ->
+                val pt = points.getOrNull(m.index) ?: return@forEach
+                val r = 8.dp.toPx()
+                val c = Offset(x(m.index.toFloat()).coerceIn(r, w - r), y(pt.v).coerceIn(r, h - r))
+                drawCircle(Color.White, r + 1.5.dp.toPx(), c)
+                drawCircle(if (m.buy) MarkBuy else MarkSell, r, c)
+                val mp = Paint().apply { color = android.graphics.Color.WHITE; textSize = 10.dp.toPx(); isAntiAlias = true; isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+                drawContext.canvas.nativeCanvas.drawText(if (m.buy) "C" else "V", c.x, c.y + 3.6.dp.toPx(), mp)
+            }
+
             sel?.let { i ->
                 val xx = x(i.toFloat())
                 drawLine(Muted, Offset(xx, 0f), Offset(xx, h), 1.5f)
@@ -203,7 +222,8 @@ fun PriceChart(
             }
         }
         // leyenda
-        val legend = hLines.map { it.color to it.label.substringBefore(" ") } + segments.map { it.color to it.label } + overlays.map { it.color to it.label }
+        val legend = hLines.map { it.color to it.label.substringBefore(" ") } + segments.map { it.color to it.label } + overlays.map { it.color to it.label } +
+            markers.map { (if (it.buy) MarkBuy else MarkSell) to (if (it.buy) "Compra" else "Venta") }
         if (legend.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 legend.distinctBy { it.second }.take(6).forEach { (c, l) ->
