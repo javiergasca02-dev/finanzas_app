@@ -10,6 +10,7 @@ import com.javier.finanzas.data.BackendJson
 import com.javier.finanzas.data.BackendOutput
 import com.javier.finanzas.data.ChartRange
 import com.javier.finanzas.data.LotEntity
+import com.javier.finanzas.domain.Finance
 import com.javier.finanzas.data.PortfolioSeries
 import com.javier.finanzas.data.Position
 import com.javier.finanzas.data.SearchResult
