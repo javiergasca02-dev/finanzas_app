@@ -13,16 +13,14 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # los Mac con chip Apple tienen cola; si GitHub retira este, usar macos-latest
     timeout-minutes: 60
     permissions:
       contents: write   # solo para publicar la versión
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Preparar
-        run: |
-          which xcodegen || brew install xcodegen
-          cd ios && xcodegen
+        run: bash ios/ci/proyecto.sh
       - name: Probar en el simulador
         run: bash ios/ci/simulador.sh
       - name: Compilar para iPhone

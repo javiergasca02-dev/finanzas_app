@@ -292,7 +292,7 @@ enum Insights {
 enum Fmt {
     static let es = Locale(identifier: "es_ES")
     private static func f(_ dec: Int, plus: Bool = false) -> NumberFormatter {
-        let n = NumberFormatter(); n.locale = es; n.numberStyle = .decimal; n.minimumFractionDigits = dec; n.maximumFractionDigits = dec
+        let n = NumberFormatter(); n.locale = Locale(identifier: "de_DE"); /* mismos signos que en español, con punto también en 1.234 */ n.numberStyle = .decimal; n.minimumFractionDigits = dec; n.maximumFractionDigits = dec
         n.usesGroupingSeparator = true; if plus { n.positivePrefix = "+" }; return n
     }
     static func num(_ v: Double?, _ dec: Int = 2) -> String { v.flatMap { f(dec).string(from: $0 as NSNumber) } ?? "—" }

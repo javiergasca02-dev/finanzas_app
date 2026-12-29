@@ -131,7 +131,7 @@ struct GitHub {
         WidgetCenter.shared.reloadAllTimelines(); Notifier.check(positions, backend, settings)
     }
     /// En segundo plano, cuando iOS lo permite.
-    func background() async { await refresh(); try? await gh.upload(data.assets); Notifier.schedule() }
+    func background() async { await refresh(); _ = try? await gh.upload(data.assets); Notifier.schedule() }
 
     func save(_ a: Asset, _ lot: Lot? = nil) -> Int64 {
         var a = a
